@@ -1,0 +1,22 @@
+# Python / Poetry
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.example
+poetry.lock
+pyproject.toml
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+
+# MacOS
+.DS_Store
+
+# Docker
+docker-compose.override.yml
+
+# Логи и прочее
+*.log
