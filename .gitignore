@@ -1,22 +1,74 @@
-# Python / Poetry
-.venv/
+# Python
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+*.egg
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+
+# Environments
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Environment variables
 .env
-.env.example
-poetry.lock
-pyproject.toml
+.env.local
+.env.production
 
 # PyCharm
 .idea/
 *.iml
 *.iws
+*.ipr
+
+# VSCode
+.vscode/
+*.code-workspace
 
 # MacOS
 .DS_Store
+.AppleDouble
+.LSOverride
 
 # Docker
 docker-compose.override.yml
 
-# Логи и прочее
+# Database
+*.db
+*.sqlite3
+
+# Logs
 *.log
+logs/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# MyPy
+.mypy_cache/
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
