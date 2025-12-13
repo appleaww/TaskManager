@@ -4,6 +4,7 @@ version = "0.1.0"
 description = ""
 authors = ["appleaww <artemmorozz2006@gmail.com>"]
 readme = "README.md"
+package-mode = false
 
 [tool.poetry.dependencies]
 python = "^3.13"
@@ -16,6 +17,7 @@ python-dotenv = "^1.2.1"
 base = "^0.0.0"
 alembic = "^1.17.2"
 greenlet = "^3.2.4"
+streamlit = "^1.30.0"
 
 
 [build-system]
