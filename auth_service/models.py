@@ -4,24 +4,23 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
 import os
 from dotenv import load_dotenv
+from config import settings
 
-load_dotenv()
 
-# Подключение к БД
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://taskuser:taskpassword@localhost:5433/taskdb")
+
+DATABASE_URL = settings.database_url
 
 try:
     engine = create_engine(DATABASE_URL, pool_pre_ping=True, echo=False)
-    print(f"✅ Подключение к БД установлено")
+    print(f"Подключение к БД установлено")
 except Exception as e:
-    print(f"❌ Ошибка подключения к БД: {e}")
+    print(f" Ошибка подключения к БД: {e}")
     engine = None
 
 Base = declarative_base()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class User(Base):
-    """Модель пользователя"""
     __tablename__ = "users"
     
     id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
@@ -37,13 +36,10 @@ class User(Base):
         return f"<User(id={self.id}, username='{self.username}', login='{self.login}')>"
 
 def init_db():
-    """Создание таблиц в базе данных"""
     if engine:
         Base.metadata.create_all(bind=engine)
-        print("✅ Таблицы созданы/проверены")
 
 def get_db():
-    """Генератор сессий БД"""
     if engine is None:
         raise Exception("Нет подключения к БД")
     

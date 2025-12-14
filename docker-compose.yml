@@ -1,17 +1,71 @@
-
-
+version: '3.8'
 services:
   postgres:
-    image: postgres:17
-    container_name: postgres_db
-    restart: always
+    image: postgres:14-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "5432:5432"
+      # POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - internal
+
+  auth_service:
+    build: ./auth_service
+    container_name: auth_service
+    ports:
+      - "${AUTH_PORT}:${AUTH_PORT}"
+    environment:
+      PORT: ${AUTH_PORT}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${AUTH_DB_NAME}
+      SECRET_KEY: ${AUTH_SECRET_KEY}
+    networks:
+      - internal
+      - external
+
+  backend_service:
+    build: ./backend_service
+    container_name: backend_service
+    ports:
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    environment:
+      PORT: ${BACKEND_PORT}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${BACKEND_DB_NAME}
+      AUTH_SERVICE_URL: http://auth_service:${AUTH_PORT}
+      TASK_SPLITTER_SERVICE_URL: http://task_splitter_service:${TASK_SPLITTER_PORT}
+    depends_on:
+      - auth_service
+    networks:
+      - internal
+      - external
+
+  task_splitter_service:
+    build: ./task_splitter_service
+    container_name: task_splitter_service
+    environment:
+      PORT: ${TASK_SPLITTER_PORT}
+      API_AI_KEY: ${API_AI_KEY}
+    ports:
+      - "${TASK_SPLITTER_PORT}:${TASK_SPLITTER_PORT}"
+    networks:
+      - internal
+
+  tg_bot_service:
+    build: ./tg_bot
+    container_name: tg_bot_service
+    environment:
+      AUTH_URL: http://auth_service:${AUTH_PORT}
+      BACKEND_URL: http://backend_service:${BACKEND_PORT}
+      BOT_TOKEN: ${BOT_TOKEN}
+    networks:
+      - internal
 volumes:
   postgres_data:
+
+networks:
+  internal:
+    driver: bridge
+  external:
+    driver: bridge
