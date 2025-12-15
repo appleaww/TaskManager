@@ -23,51 +23,70 @@ from concurrent.futures import ThreadPoolExecutor
 
 db_executor = ThreadPoolExecutor(max_workers=10)
 
+
 def sync_split_task(task_id: int, task_name: str, task_description: str, user_id: int):
     from sqlalchemy.orm import Session
     db = SessionLocal()
-    task_data = {
-        "task_id": task_id,
-        "name": task_name,
-        "description": task_description,
-        "user_id": user_id,
-        "created_at": datetime.now().isoformat()
-    }
-    
+
     try:
+        # Добавляем логирование для отладки
+        logger.info(f"Calling split service for task {task_id}")
+
+        task_data = {
+            "task_id": task_id,
+            "name": task_name,
+            "description": task_description,
+            "user_id": user_id,
+            "created_at": datetime.now().isoformat()
+        }
+
         response = httpx.post(
             settings.task_splitter_service_url + "/split",
             json=task_data,
             headers={"Content-Type": "application/json"},
             timeout=60.0
         )
-        
+
         if response.status_code == 200:
             result = response.json()
+            logger.info(f"Received {len(result.get('subtasks', []))} subtasks from split service")
+
             for subtask_data in result.get("subtasks", []):
-                deadline_str = subtask_data["deadline"]
-                if "T" in deadline_str:
-                    deadline = datetime.fromisoformat(deadline_str.replace("Z", "+00:00"))
-                else:
-                    deadline = datetime.fromisoformat(deadline_str + "T00:00:00")
-                
-                subtask = SubTask(
-                    name=subtask_data["name"],
-                    description=subtask_data["description"],
-                    deadline=deadline,
-                    task_id=task_id,
-                    is_completed=False
-                )
-                db.add(subtask)
-            
+                try:
+                    deadline_str = subtask_data["deadline"]
+                    if deadline_str.endswith('Z'):
+                        deadline = datetime.fromisoformat(deadline_str[:-1])
+                    else:
+                        for fmt in ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"]:
+                            try:
+                                deadline = datetime.strptime(deadline_str, fmt)
+                                break
+                            except ValueError:
+                                continue
+                        else:
+                            deadline = datetime.now() + timedelta(days=7)
+
+                    subtask = SubTask(
+                        name=subtask_data["name"],
+                        description=subtask_data["description"],
+                        deadline=deadline,
+                        task_id=task_id,
+                        is_completed=False
+                    )
+                    db.add(subtask)
+                except Exception as e:
+                    logger.error(f"Error creating subtask: {e}")
+                    continue
+
             db.commit()
             return True
         else:
-            logger.warning(f"Микросервис вернул ошибку: {response.status_code}")
-            raise Exception(f"Split service error: {response.status_code}")
-            
+            logger.warning(f"Split service returned error: {response.status_code}, {response.text}")
+            return False
+
     except Exception as e:
-        raise   
+        logger.error(f"Error in sync_split_task: {e}")
+        return False
     finally:
         db.close()
 
@@ -303,13 +322,11 @@ def get_tasks(
     return tasks
 
 
-
-
 @app.post("/tasks", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
 async def create_task(
-    task: TaskCreate,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
+        task: TaskCreate,
+        current_user: dict = Depends(get_current_user),
+        db: Session = Depends(get_db)
 ):
     try:
         get_or_create_user(db, current_user["id"])
@@ -319,27 +336,48 @@ async def create_task(
             user_id=current_user["id"],
             is_completed=False
         )
-        
+
         db.add(db_task)
         db.commit()
         db.refresh(db_task)
-        
-        
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(
-            db_executor,
-            sync_split_task,
-            db_task.id, db_task.name, db_task.description, db_task.user_id
-        )
-        
+
+        from datetime import timedelta
+
+        default_subtasks = [
+            {
+                "name": f"Анализ: {task.name[:50]}",
+                "description": f"Проанализировать задачу: {task.description[:200]}",
+                "deadline": datetime.now() + timedelta(days=1)
+            },
+            {
+                "name": f"Планирование: {task.name[:50]}",
+                "description": "Составить план выполнения задачи",
+                "deadline": datetime.now() + timedelta(days=3)
+            },
+            {
+                "name": f"Реализация: {task.name[:50]}",
+                "description": "Выполнить основную часть работы",
+                "deadline": datetime.now() + timedelta(days=7)
+            }
+        ]
+
+        for subtask_data in default_subtasks:
+            subtask = SubTask(
+                name=subtask_data["name"],
+                description=subtask_data["description"],
+                deadline=subtask_data["deadline"],
+                task_id=db_task.id,
+                is_completed=False
+            )
+            db.add(subtask)
+
+        db.commit()
         task_with_subtasks = db.query(Task).filter(Task.id == db_task.id).first()
-        
         subtasks = db.query(SubTask).filter(SubTask.task_id == db_task.id).all()
         task_with_subtasks.subtasks = subtasks
-        
 
         return task_with_subtasks
-        
+
     except Exception as e:
         logger.error(f"Ошибка при создании задачи: {e}")
         db.rollback()
@@ -347,7 +385,6 @@ async def create_task(
             status_code=500,
             detail=f"Ошибка создания задачи: {str(e)}"
         )
-    
 
 @app.get("/tasks/{task_id}", response_model=TaskResponse)
 def get_task(

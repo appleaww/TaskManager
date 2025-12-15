@@ -3,6 +3,7 @@ import requests
 from datetime import datetime
 
 from config import BACKEND_URL
+from tasks_module import update_task
 from utils import get_headers
 
 def fetch_task(task_id):
@@ -57,13 +58,21 @@ def display_task_details(task_id):
         st.write(task['description'])
         st.checkbox("Завершена", value=task['is_completed'], disabled=True)
 
+        st.subheader("Редактировать задачу")
+        new_name = st.text_input("Название", value=task['name'])
+        new_desc = st.text_area("Описание", value=task['description'])
+        if st.button("Сохранить изменения"):
+            update_task(task_id, new_name, new_desc)
+            st.success("Задача обновлена!")
+            st.rerun()
+
         st.subheader("Подзадачи")
         for sub in task.get('subtasks', []):
             col1, col2, col3, col4 = st.columns([3, 1, 1, 1])
             with col1:
                 st.write(f"{sub['name']} - {sub['description']} (Deadline: {sub['deadline']})")
             with col2:
-                if st.button("Переключить", key=f"toggle_sub_{sub['id']}"):
+                if st.button("Выполнено", key=f"toggle_sub_{sub['id']}"):
                     toggle_subtask(task_id, sub['id'])
             with col3:
                 if st.button("Редактировать", key=f"edit_sub_{sub['id']}"):
