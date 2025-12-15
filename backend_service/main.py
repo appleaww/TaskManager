@@ -63,7 +63,6 @@ def sync_split_task(task_id: int, task_name: str, task_description: str, user_id
             db.commit()
             return True
         else:
-            logger.warning(f"Микросервис вернул ошибку: {response.status_code}")
             raise Exception(f"Split service error: {response.status_code}")
             
     except Exception as e:
@@ -72,20 +71,7 @@ def sync_split_task(task_id: int, task_name: str, task_description: str, user_id
         db.close()
 
 
-
-
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
-
-import os
-from dotenv import load_dotenv
-load_dotenv()
-
-
 DATABASE_URL = settings.database_url
-
 AUTH_SERVICE_URL = settings.auth_service_url
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, echo=False)
@@ -94,14 +80,12 @@ Base = declarative_base()
 
 
 class User(Base):
-
     __tablename__ = "users"
     
     id = Column(BigInteger, primary_key=True, index=True)
     tasks = relationship("Task", back_populates="user", cascade="all, delete-orphan")
 
 class Task(Base):
-
     __tablename__ = "tasks"
     
     id = Column(BigInteger, primary_key=True, index=True)
@@ -116,7 +100,6 @@ class Task(Base):
     subtasks = relationship("SubTask", back_populates="task", cascade="all, delete-orphan")
 
 class SubTask(Base):
-
     __tablename__ = "subtasks"
     
     id = Column(BigInteger, primary_key=True, index=True)
@@ -184,7 +167,6 @@ class UserResponse(BaseModel):
     login: str
 
 def get_db() -> Generator[Session, None, None]:
-
     db = SessionLocal()
     try:
         yield db
@@ -285,7 +267,7 @@ def health_check(db: Session = Depends(get_db)):
             "timestamp": datetime.now().isoformat()
         }
 
-# ============ ЗАДАЧИ ============
+
 @app.get("/tasks", response_model=List[TaskResponse])
 def get_tasks(
     skip: int = 0,
@@ -312,7 +294,7 @@ async def create_task(
     db: Session = Depends(get_db)
 ):
     try:
-        get_or_create_user(db, current_user["id"])
+        # get_or_create_user(db, current_user["id"])
         db_task = Task(
             name=task.name,
             description=task.description,
@@ -341,7 +323,6 @@ async def create_task(
         return task_with_subtasks
         
     except Exception as e:
-        logger.error(f"Ошибка при создании задачи: {e}")
         db.rollback()
         raise HTTPException(
             status_code=500,
@@ -365,28 +346,28 @@ def get_task(
     
     return task
 
-@app.put("/tasks/{task_id}", response_model=TaskResponse)
-def update_task(
-    task_id: int,
-    task_update: TaskUpdate,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    task = db.query(Task).filter(
-        Task.id == task_id,
-        Task.user_id == current_user["id"]
-    ).first()
+# @app.put("/tasks/{task_id}", response_model=TaskResponse)
+# def update_task(
+#     task_id: int,
+#     task_update: TaskUpdate,
+#     current_user: dict = Depends(get_current_user),
+#     db: Session = Depends(get_db)
+# ):
+#     task = db.query(Task).filter(
+#         Task.id == task_id,
+#         Task.user_id == current_user["id"]
+#     ).first()
     
-    if not task:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
-    update_data = task_update.dict(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(task, field, value)
+#     if not task:
+#         raise HTTPException(status_code=404, detail="Задача не найдена")
+#     update_data = task_update.dict(exclude_unset=True)
+#     for field, value in update_data.items():
+#         setattr(task, field, value)
     
-    db.commit()
-    db.refresh(task)
+#     db.commit()
+#     db.refresh(task)
     
-    return task
+#     return task
 
 @app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(
@@ -427,66 +408,66 @@ def toggle_task_completion(
     
     return task
 
-@app.post("/tasks/{task_id}/split")
-async def split_task(
-    task_id: int,
-    background_tasks: BackgroundTasks,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    task = db.query(Task).filter(
-        Task.id == task_id,
-        Task.user_id == current_user["id"]
-    ).first()
+# @app.post("/tasks/{task_id}/split")
+# async def split_task(
+#     task_id: int,
+#     background_tasks: BackgroundTasks,
+#     current_user: dict = Depends(get_current_user),
+#     db: Session = Depends(get_db)
+# ):
+#     task = db.query(Task).filter(
+#         Task.id == task_id,
+#         Task.user_id == current_user["id"]
+#     ).first()
     
-    if not task:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
+#     if not task:
+#         raise HTTPException(status_code=404, detail="Задача не найдена")
     
     
-    now = datetime.now()
-    subtasks_data = [
-        {
-            "name": f"Анализ: {task.name[:50]}",
-            "description": f"Анализ задачи: {task.description[:100]}...",
-            "deadline": now + timedelta(days=1)
-        },
-        {
-            "name": f"Разработка: {task.name[:50]}",
-            "description": "Разработка решения",
-            "deadline": now + timedelta(days=3)
-        },
-        {
-            "name": f"Тестирование: {task.name[:50]}",
-            "description": "Тестирование и проверка",
-            "deadline": now + timedelta(days=5)
-        }
-    ]
+#     now = datetime.now()
+#     subtasks_data = [
+#         {
+#             "name": f"Анализ: {task.name[:50]}",
+#             "description": f"Анализ задачи: {task.description[:100]}...",
+#             "deadline": now + timedelta(days=1)
+#         },
+#         {
+#             "name": f"Разработка: {task.name[:50]}",
+#             "description": "Разработка решения",
+#             "deadline": now + timedelta(days=3)
+#         },
+#         {
+#             "name": f"Тестирование: {task.name[:50]}",
+#             "description": "Тестирование и проверка",
+#             "deadline": now + timedelta(days=5)
+#         }
+#     ]
     
-    created = []
-    for subtask_data in subtasks_data:
-        subtask = SubTask(
-            name=subtask_data["name"],
-            description=subtask_data["description"],
-            deadline=subtask_data["deadline"],
-            task_id=task_id,
-            is_completed=False
-        )
-        db.add(subtask)
-        created.append(subtask)
+#     created = []
+#     for subtask_data in subtasks_data:
+#         subtask = SubTask(
+#             name=subtask_data["name"],
+#             description=subtask_data["description"],
+#             deadline=subtask_data["deadline"],
+#             task_id=task_id,
+#             is_completed=False
+#         )
+#         db.add(subtask)
+#         created.append(subtask)
     
-    db.commit()
+#     db.commit()
     
-    return {
-        "message": f"Создано {len(created)} подзадач",
-        "task_id": task_id,
-        "subtasks": [{"id": s.id, "name": s.name} for s in created]
-    }
+#     return {
+#         "message": f"Создано {len(created)} подзадач",
+#         "task_id": task_id,
+#         "subtasks": [{"id": s.id, "name": s.name} for s in created]
+#     }
 
 @app.get("/tasks/{task_id}/subtasks", response_model=List[SubTaskResponse])
 def get_subtasks(
     task_id: int,
-    skip: int = 0,
-    limit: int = 100,
+    # skip: int = 0,
+    # limit: int = 100,
     completed: Optional[bool] = None,
     current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -504,37 +485,38 @@ def get_subtasks(
     if completed is not None:
         query = query.filter(SubTask.is_completed == completed)
     
-    subtasks = query.offset(skip).limit(limit).all()
+    # subtasks = query.offset(skip).limit(limit).all()
+    subtasks = query.all()
     return subtasks
 
-@app.post("/tasks/{task_id}/subtasks", response_model=SubTaskResponse, status_code=status.HTTP_201_CREATED)
-def create_subtask(
-    task_id: int,
-    subtask: SubTaskCreate,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    task = db.query(Task).filter(
-        Task.id == task_id,
-        Task.user_id == current_user["id"]
-    ).first()
+# @app.post("/tasks/{task_id}/subtasks", response_model=SubTaskResponse, status_code=status.HTTP_201_CREATED)
+# def create_subtask(
+#     task_id: int,
+#     subtask: SubTaskCreate,
+#     current_user: dict = Depends(get_current_user),
+#     db: Session = Depends(get_db)
+# ):
+#     task = db.query(Task).filter(
+#         Task.id == task_id,
+#         Task.user_id == current_user["id"]
+#     ).first()
     
-    if not task:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
+#     if not task:
+#         raise HTTPException(status_code=404, detail="Задача не найдена")
     
-    db_subtask = SubTask(
-        name=subtask.name,
-        description=subtask.description,
-        deadline=subtask.deadline,
-        task_id=task_id,
-        is_completed=False
-    )
+#     db_subtask = SubTask(
+#         name=subtask.name,
+#         description=subtask.description,
+#         deadline=subtask.deadline,
+#         task_id=task_id,
+#         is_completed=False
+#     )
     
-    db.add(db_subtask)
-    db.commit()
-    db.refresh(db_subtask)
+#     db.add(db_subtask)
+#     db.commit()
+#     db.refresh(db_subtask)
     
-    return db_subtask
+#     return db_subtask
 
 @app.get("/tasks/{task_id}/subtasks/{subtask_id}", response_model=SubTaskResponse)
 def get_subtask(
@@ -561,39 +543,39 @@ def get_subtask(
     
     return subtask
 
-@app.put("/tasks/{task_id}/subtasks/{subtask_id}", response_model=SubTaskResponse)
-def update_subtask(
-    task_id: int,
-    subtask_id: int,
-    subtask_update: SubTaskUpdate,
-    current_user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
+# @app.put("/tasks/{task_id}/subtasks/{subtask_id}", response_model=SubTaskResponse)
+# def update_subtask(
+#     task_id: int,
+#     subtask_id: int,
+#     subtask_update: SubTaskUpdate,
+#     current_user: dict = Depends(get_current_user),
+#     db: Session = Depends(get_db)
+# ):
 
-    task = db.query(Task).filter(
-        Task.id == task_id,
-        Task.user_id == current_user["id"]
-    ).first()
+#     task = db.query(Task).filter(
+#         Task.id == task_id,
+#         Task.user_id == current_user["id"]
+#     ).first()
     
-    if not task:
-        raise HTTPException(status_code=404, detail="Задача не найдена")
+#     if not task:
+#         raise HTTPException(status_code=404, detail="Задача не найдена")
     
-    subtask = db.query(SubTask).filter(
-        SubTask.id == subtask_id,
-        SubTask.task_id == task_id
-    ).first()
+#     subtask = db.query(SubTask).filter(
+#         SubTask.id == subtask_id,
+#         SubTask.task_id == task_id
+#     ).first()
     
-    if not subtask:
-        raise HTTPException(status_code=404, detail="Подзадача не найдена")
+#     if not subtask:
+#         raise HTTPException(status_code=404, detail="Подзадача не найдена")
 
-    update_data = subtask_update.dict(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(subtask, field, value)
+#     update_data = subtask_update.dict(exclude_unset=True)
+#     for field, value in update_data.items():
+#         setattr(subtask, field, value)
     
-    db.commit()
-    db.refresh(subtask)
+#     db.commit()
+#     db.refresh(subtask)
     
-    return subtask
+#     return subtask
 
 @app.delete("/tasks/{task_id}/subtasks/{subtask_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_subtask(
@@ -621,6 +603,9 @@ def delete_subtask(
     
     db.delete(subtask)
     db.commit()
+
+
+
 
 @app.post("/tasks/{task_id}/subtasks/{subtask_id}/toggle", response_model=SubTaskResponse)
 def toggle_subtask_completion(
@@ -652,15 +637,12 @@ def toggle_subtask_completion(
     
     return subtask
 
-
-@app.get("/users/me", response_model=UserResponse)
-def get_current_user_info(current_user: dict = Depends(get_current_user)):
-
-    return current_user
+# @app.get("/users/me", response_model=UserResponse)
+# def get_current_user_info(current_user: dict = Depends(get_current_user)):
+#     return current_user
 
 if __name__ == "__main__":
     import uvicorn
-
     uvicorn.run(
         app,
         host="0.0.0.0",
