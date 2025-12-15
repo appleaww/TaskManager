@@ -31,7 +31,6 @@ env.bak/
 venv.bak/
 
 # Environment variables
-.env
 .env.local
 .env.production
 
