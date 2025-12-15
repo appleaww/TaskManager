@@ -2,10 +2,9 @@ from sqlalchemy import create_engine, Column, Integer, String, BigInteger, DateT
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
-import os
 from dotenv import load_dotenv
 from config import settings
-
+import os
 
 
 DATABASE_URL = settings.database_url
@@ -26,14 +25,14 @@ class User(Base):
     id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
     username = Column(String(100), nullable=False)
     login = Column(String(100), unique=True, nullable=False, index=True)
-    password_hash = Column(String(500), nullable=False)  # Увеличиваем для хранения хеша:соли
+    password_hash = Column(String(500), nullable=False)
     telegram_id = Column(BigInteger, unique=True, nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
     
     def __repr__(self):
-        return f"<User(id={self.id}, username='{self.username}', login='{self.login}')>"
+        return f"User(id={self.id}, username='{self.username}', login='{self.login}')"
 
 def init_db():
     if engine:
@@ -42,7 +41,6 @@ def init_db():
 def get_db():
     if engine is None:
         raise Exception("Нет подключения к БД")
-    
     db = SessionLocal()
     try:
         yield db

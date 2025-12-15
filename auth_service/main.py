@@ -10,10 +10,7 @@ import secrets
 import os
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
-
-
 from models import get_db, User, init_db
-
 from config import settings
 
 SECRET_KEY = settings.secret_key
@@ -49,32 +46,22 @@ class UserResponse(BaseModel):
     class Config:
         from_attributes = True
 
-# Утилиты с SHA256 (без ограничений длины)
 def hash_password(password: str) -> str:
-
-    # Генерируем соль
     salt = secrets.token_hex(16)
-    # Хешируем пароль + соль
     hashed = hashlib.sha256(f"{password}{salt}".encode()).hexdigest()
-    # Возвращаем в формате: хеш:соль
     return f"{hashed}:{salt}"
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:
-
     if ":" not in stored_hash:
         return False
     
     stored_hashed_password, salt = stored_hash.split(":", 1)
 
     hashed_input = hashlib.sha256(f"{plain_password}{salt}".encode()).hexdigest()
-    
-
     return secrets.compare_digest(hashed_input, stored_hashed_password)
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-
     to_encode = data.copy()
-    
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
@@ -109,7 +96,7 @@ def get_current_user(token: str = Depends(security), db: Session = Depends(get_d
     
     return user
 
-# Эндпоинты
+
 @app.on_event("startup")
 def startup():
     try:
@@ -118,21 +105,22 @@ def startup():
     except Exception as e:
         print(f"Ошибка инициализации: {e}")
 
+
 @app.post("/register", response_model=TokenResponse)
 def register(user_data: UserCreate, db: Session = Depends(get_db)):
+    # print( "???")
     try:
-
-        existing_user = db.query(User).filter(User.login == user_data.login).first()
+        existing_user = db.query(User).filter(User.login == user_data.login).count()
+        print(existing_user)
+     
+        if existing_user != 0:
+            raise HTTPException(status_code=400, detail="логин уже занят")
         
-        if existing_user:
-            raise HTTPException(status_code=400, detail="Логин уже занят")
+        # if user_data.telegram_id:
+        #     existing_tg = db.query(User).filter(User.telegram_id == user_data.telegram_id).first()
+        #     if existing_tg:
+        #         raise HTTPException(status_code=400, detail="Telegram ID уже используется")
         
-        if user_data.telegram_id:
-            existing_tg = db.query(User).filter(User.telegram_id == user_data.telegram_id).first()
-            if existing_tg:
-                raise HTTPException(status_code=400, detail="Telegram ID уже используется")
-        
-       
         hashed_password = hash_password(user_data.password)
         
        
@@ -163,15 +151,17 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
             "token_type": "bearer"
         }
         
+    except HTTPException as e:
+        db.rollback()
+        raise HTTPException(status_code=e.status_code, detail="Ошибка: " + e.detail)
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
+        raise HTTPException(status_code=500, detail="Ошибка сервера: " + str(e))
 
 @app.post("/login", response_model=TokenResponse)
 def login(credentials: UserLogin, db: Session = Depends(get_db)):
 
     try:
-        # Ищем пользователя
         user = db.query(User).filter(User.login == credentials.login).first()
         
         if not user:
@@ -207,10 +197,7 @@ class VerifyTokenRequest(BaseModel):
 
 @app.post("/verify")
 def verify_token_endpoint(token_request: VerifyTokenRequest):
-    """Проверка валидности токена"""
-    token = token_request.token
-    print(f"🔍 Получен токен для проверки: {token[:20]}...")
-    
+    token = token_request.token    
     payload = verify_token(token)
     if not payload:
         raise HTTPException(status_code=401, detail="Невалидный токен")
@@ -226,36 +213,13 @@ def verify_token_endpoint(token_request: VerifyTokenRequest):
         "expires": datetime.fromtimestamp(payload.get("exp")).isoformat() if payload.get("exp") else None
     }
 
-@app.get("/me", response_model=UserResponse)
-def get_current_user_info(current_user: User = Depends(get_current_user)):
-    print("LDJDFJ")
+# @app.get("/me", response_model=UserResponse)
+# def get_current_user_info(current_user: User = Depends(get_current_user)):
+#     print("LDJDFJ")
 
-    return current_user
+#     return current_user
 
-@app.get("/health")
-def health_check(db: Session = Depends(get_db)):
 
-    try:
-
-        db.execute("SELECT 1")
-        
-       
-        user_count = db.query(User).count()
-        
-        return {
-            "status": "healthy",
-            "service": "auth",
-            "database": "connected",
-            "users_count": user_count,
-            "timestamp": datetime.now().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "unhealthy",
-            "service": "auth",
-            "database": f"error: {str(e)}",
-            "timestamp": datetime.now().isoformat()
-        }
 
 @app.get("/users", response_model=list[UserResponse])
 def get_users(
@@ -272,138 +236,167 @@ if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host=settings.host, port=settings.port, reload=False)
 
-class TelegramRegister(BaseModel):
-    telegram_id: int
-    username: str
+# class TelegramRegister(BaseModel):
+#     telegram_id: int
+#     username: str
 
-class TelegramLogin(BaseModel):
-    telegram_id: int
+# class TelegramLogin(BaseModel):
+#     telegram_id: int
 
-class TelegramBind(BaseModel):
-    login: str
-    password: str
-    telegram_id: int
+# class TelegramBind(BaseModel):
+#     login: str
+#     password: str
+#     telegram_id: int
 
 
-@app.post("/telegram/register")
-def telegram_register(data: TelegramRegister, db: Session = Depends(get_db)):
-    try:
-        login = f"tg_{data.telegram_id}"
+# @app.post("/telegram/register")
+# def telegram_register(data: TelegramRegister, db: Session = Depends(get_db)):
+#     try:
+#         login = f"tg_{data.telegram_id}"
         
-        existing_user = db.query(User).filter(User.telegram_id == data.telegram_id).first()
-        if existing_user:
-            raise HTTPException(status_code=400, detail="Telegram ID уже зарегистрирован")
+#         existing_user = db.query(User).filter(User.telegram_id == data.telegram_id).first()
+#         if existing_user:
+#             raise HTTPException(status_code=400, detail="Telegram ID уже зарегистрирован")
         
-        existing_login = db.query(User).filter(User.login == login).first()
-        if existing_login:
-            raise HTTPException(status_code=400, detail="Логин уже занят")
+#         existing_login = db.query(User).filter(User.login == login).first()
+#         if existing_login:
+#             raise HTTPException(status_code=400, detail="Логин уже занят")
         
-        password = str(data.telegram_id) + "_temp_pass"
-        hashed_password = hash_password(password)
+#         password = str(data.telegram_id) + "_temp_pass"
+#         hashed_password = hash_password(password)
         
-        db_user = User(
-            username=data.username,
-            login=login,
-            password_hash=hashed_password,
-            telegram_id=data.telegram_id,
-            is_active=True
-        )
+#         db_user = User(
+#             username=data.username,
+#             login=login,
+#             password_hash=hashed_password,
+#             telegram_id=data.telegram_id,
+#             is_active=True
+#         )
         
-        db.add(db_user)
-        db.commit()
-        db.refresh(db_user)
+#         db.add(db_user)
+#         db.commit()
+#         db.refresh(db_user)
         
-        access_token = create_access_token(
-            data={
-                "sub": str(db_user.id), 
-                "login": db_user.login, 
-                "username": db_user.username,
-                "type": "access"
-            }
-        )
+#         access_token = create_access_token(
+#             data={
+#                 "sub": str(db_user.id), 
+#                 "login": db_user.login, 
+#                 "username": db_user.username,
+#                 "type": "access"
+#             }
+#         )
         
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user_id": db_user.id,
-            "username": db_user.username,
-            "login": db_user.login
-        }
+#         return {
+#             "access_token": access_token,
+#             "token_type": "bearer",
+#             "user_id": db_user.id,
+#             "username": db_user.username,
+#             "login": db_user.login
+#         }
         
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
+#     except Exception as e:
+#         db.rollback()
+#         raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
 
-@app.post("/telegram/login")
-def telegram_login(data: TelegramLogin, db: Session = Depends(get_db)):
-    try:
-        user = db.query(User).filter(User.telegram_id == data.telegram_id).first()
+# @app.post("/telegram/login")
+# def telegram_login(data: TelegramLogin, db: Session = Depends(get_db)):
+#     try:
+#         user = db.query(User).filter(User.telegram_id == data.telegram_id).first()
         
-        if not user:
-            raise HTTPException(status_code=404, detail="Пользователь не найден")
+#         if not user:
+#             raise HTTPException(status_code=404, detail="Пользователь не найден")
         
-        if not user.is_active:
-            raise HTTPException(status_code=401, detail="Пользователь неактивен")
+#         if not user.is_active:
+#             raise HTTPException(status_code=401, detail="Пользователь неактивен")
         
-        access_token = create_access_token(
-            data={
-                "sub": str(user.id), 
-                "login": user.login, 
-                "username": user.username,
-                "type": "access"
-            }
-        )
+#         access_token = create_access_token(
+#             data={
+#                 "sub": str(user.id), 
+#                 "login": user.login, 
+#                 "username": user.username,
+#                 "type": "access"
+#             }
+#         )
         
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user_id": user.id,
-            "username": user.username,
-            "login": user.login
-        }
+#         return {
+#             "access_token": access_token,
+#             "token_type": "bearer",
+#             "user_id": user.id,
+#             "username": user.username,
+#             "login": user.login
+#         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
+#     except Exception as e:
+#         raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
 
-@app.post("/telegram/bind")
-def telegram_bind(data: TelegramBind, db: Session = Depends(get_db)):
-    try:
-        user = db.query(User).filter(User.login == data.login).first()
+
+
+# @app.post("/telegram/bind")
+# def telegram_bind(data: TelegramBind, db: Session = Depends(get_db)):
+#     try:
+#         user = db.query(User).filter(User.login == data.login).first()
         
-        if not user:
-            raise HTTPException(status_code=404, detail="Пользователь не найден")
+#         if not user:
+#             raise HTTPException(status_code=404, detail="Пользователь не найден")
         
-        if not verify_password(data.password, user.password_hash):
-            raise HTTPException(status_code=401, detail="Неверный пароль")
+#         if not verify_password(data.password, user.password_hash):
+#             raise HTTPException(status_code=401, detail="Неверный пароль")
         
-        existing_tg = db.query(User).filter(
-            User.telegram_id == data.telegram_id,
-            User.id != user.id
-        ).first()
+#         existing_tg = db.query(User).filter(
+#             User.telegram_id == data.telegram_id,
+#             User.id != user.id
+#         ).first()
         
-        if existing_tg:
-            raise HTTPException(status_code=400, detail="Telegram ID уже используется другим пользователем")
+#         if existing_tg:
+#             raise HTTPException(status_code=400, detail="Telegram ID уже используется другим пользователем")
         
-        user.telegram_id = data.telegram_id
-        db.commit()
+#         user.telegram_id = data.telegram_id
+#         db.commit()
         
-        access_token = create_access_token(
-            data={
-                "sub": str(user.id), 
-                "login": user.login, 
-                "username": user.username,
-                "type": "access"
-            }
-        )
+#         access_token = create_access_token(
+#             data={
+#                 "sub": str(user.id), 
+#                 "login": user.login, 
+#                 "username": user.username,
+#                 "type": "access"
+#             }
+#         )
         
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user_id": user.id,
-            "username": user.username,
-            "login": user.login
-        }
+#         return {
+#             "access_token": access_token,
+#             "token_type": "bearer",
+#             "user_id": user.id,
+#             "username": user.username,
+#             "login": user.login
+#         }
         
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
+#     except Exception as e:
+#         db.rollback()
+#         raise HTTPException(status_code=500, detail=f"Ошибка сервера: {str(e)}")
+
+
+
+# @app.get("/health")
+# def health_check(db: Session = Depends(get_db)):
+
+#     try:
+
+#         db.execute("SELECT 1")
+        
+       
+#         user_count = db.query(User).count()
+        
+#         return {
+#             "status": "healthy",
+#             "service": "auth",
+#             "database": "connected",
+#             "users_count": user_count,
+#             "timestamp": datetime.now().isoformat()
+#         }
+#     except Exception as e:
+#         return {
+#             "status": "unhealthy",
+#             "service": "auth",
+#             "database": f"error: {str(e)}",
+#             "timestamp": datetime.now().isoformat()
+#         }
