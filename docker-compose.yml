@@ -61,6 +61,20 @@ services:
       BOT_TOKEN: ${BOT_TOKEN}
     networks:
       - internal
+  frontend:
+    build: ./frontend
+    container_name: frontend_service
+    ports:
+      - "8501:8501"
+    environment:
+      AUTH_URL: http://auth_service:${AUTH_PORT}
+      BACKEND_URL: http://backend_service:${BACKEND_PORT}
+    networks:
+      - internal
+      - external
+    depends_on:
+      - auth_service
+      - backend_service
 volumes:
   postgres_data:
 
