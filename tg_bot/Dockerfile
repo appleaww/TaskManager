@@ -6,4 +6,4 @@ COPY pyproject.toml poetry.lock ./
 RUN poetry lock
 RUN poetry install
 COPY . .
-CMD ["poetry", "run", "python", "main.py"]
+CMD ["poetry", "run", "python", "app.py"]
