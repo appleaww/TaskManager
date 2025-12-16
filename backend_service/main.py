@@ -346,28 +346,28 @@ def get_task(
     
     return task
 
-# @app.put("/tasks/{task_id}", response_model=TaskResponse)
-# def task(
-#     task_id: int,
-#     task_update: TaskUpdate,
-#     current_user: dict = Depends(get_current_user),
-#     db: Session = Depends(get_db)
-# ):
-#     task = db.query(Task).filter(
-#         Task.id == task_id,
-#         Task.user_id == current_user["id"]
-#     ).first()
+@app.put("/tasks/{task_id}", response_model=TaskResponse)
+def task(
+     task_id: int,
+     task_update: TaskUpdate,
+     current_user: dict = Depends(get_current_user),
+     db: Session = Depends(get_db)
+ ):
+     task = db.query(Task).filter(
+         Task.id == task_id,
+         Task.user_id == current_user["id"]
+     ).first()
     
-#     if not task:
-#         raise HTTPException(status_code=404, detail="Задача не найдена")
-#     update_data = task_update.dict(exclude_unset=True)
-#     for field, value in update_data.items():
-#         setattr(task, field, value)
+     if not task:
+         raise HTTPException(status_code=404, detail="Задача не найдена")
+     update_data = task_update.dict(exclude_unset=True)
+     for field, value in update_data.items():
+         setattr(task, field, value)
     
-#     db.commit()
-#     db.refresh(task)
+     db.commit()
+     db.refresh(task)
     
-#     return task
+     return task
 
 @app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_task(
