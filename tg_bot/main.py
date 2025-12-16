@@ -27,14 +27,130 @@ async def cmd_start(message: types.Message):
     await message.answer(
         "🤖 Бот для управления задачами\n\n"
         "🔐 *Войти:* `/login логин пароль`\n"
+        "удалить задачу `/delete_task`\n"
+        "удалить подзадачу `/delete_subtask`\n"
         "📋 *Задачи:* `/tasks`\n"
-        "📊 *Подзадачи:* `/subtasks номер_задачи`\n"
+        "*Добавить задачу `/add_taks` `имя задачи | описание`\n*"
+        "📊 *Подзадачи:* `/subtask` ` номер_задачи номер_подзадачи`\n"
+        "📊 *Конкретная подзадача:* `/subtasks` номер_задачи`\n"
         "✅ *Выполнить задачу:* `/done номер_задачи`\n"
         "✅ *Выполнить подзадачу:* `/done_sub номер_подзадачи`\n"
         "🚪 *Выйти:* `/logout`",
         parse_mode="Markdown"
     )
+@dp.message(Command("delete_subtask"))
+async def cmd_delete_subtask(message: types.Message):
+    """Удалить подзадачу"""
+    user_id = message.from_user.id
+    
+    if user_id not in user_tokens:
+        await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
+        return
+    
+    args = message.text.split()
+    if len(args) != 3 or not args[1].isdigit() or not args[2].isdigit():
+        await message.answer(
+            "❌ Формат: `/delete_subtask номер_задачи номер_подзадачи`\n\n"
+            "Пример: `/delete_subtask 5 3`\n\n"
+            "Сначала используйте `/subtasks 5` чтобы узнать ID подзадач задачи #5\n\n"
+            "⚠️ *Внимание:* Это действие нельзя отменить!",
+            parse_mode="Markdown"
+        )
+        return
+    
+    task_id = int(args[1])
+    subtask_id = int(args[2])
+    token = user_tokens[user_id]
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            # Сначала проверяем существование подзадачи
+            async with session.get(
+                f"{BACKEND_URL}/tasks/{task_id}/subtasks/{subtask_id}",
+                headers=headers
+            ) as check_resp:
+                if check_resp.status == 404:
+                    await message.answer(f"❌ Подзадача #{subtask_id} не найдена в задаче #{task_id}")
+                    return
+                elif check_resp.status != 200:
+                    await message.answer("❌ Ошибка при проверке подзадачи")
+                    return
+            
+            # Запрашиваем подтверждение
+            confirm_keyboard = types.InlineKeyboardMarkup(row_width=2)
+            confirm_keyboard.add(
+                types.InlineKeyboardButton("✅ Да, удалить", callback_data=f"confirm_delete_subtask_{task_id}_{subtask_id}"),
+                types.InlineKeyboardButton("❌ Отмена", callback_data="cancel_delete_subtask")
+            )
+            
+            await message.answer(
+                f"⚠️ *Вы уверены, что хотите удалить подзадачу #{subtask_id} из задачи #{task_id}?*\n\n"
+                "Это действие нельзя отменить.",
+                parse_mode="Markdown",
+                reply_markup=confirm_keyboard
+            )
+            
+    except Exception as e:
+        logger.error(f"Delete subtask check error: {e}")
+        await message.answer("❌ Ошибка сервера")
 
+@dp.message(Command("delete_task"))
+async def cmd_delete_task(message: types.Message):
+    """Удалить задачу"""
+    user_id = message.from_user.id
+    
+    if user_id not in user_tokens:
+        await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
+        return
+    
+    args = message.text.split()
+    if len(args) != 2 or not args[1].isdigit():
+        await message.answer(
+            "❌ Формат: `/delete_task номер_задачи`\n\n"
+            "Пример: `/delete_task 5`\n\n"
+            "⚠️ *Внимание:* Это действие нельзя отменить!",
+            parse_mode="Markdown"
+        )
+        return
+    
+    task_id = int(args[1])
+    token = user_tokens[user_id]
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            # Проверяем существование задачи
+            async with session.get(f"{BACKEND_URL}/tasks/{task_id}", headers=headers) as check_resp:
+                if check_resp.status == 404:
+                    await message.answer(f"❌ Задача #{task_id} не найдена")
+                    return
+                elif check_resp.status != 200:
+                    await message.answer("❌ Ошибка при проверке задачи")
+                    return
+            
+            # Удаляем задачу
+            async with session.delete(f"{BACKEND_URL}/tasks/{task_id}", headers=headers) as delete_resp:
+                if delete_resp.status == 204:
+                    await message.answer(f"✅ Задача #{task_id} успешно удалена")
+                elif delete_resp.status == 404:
+                    await message.answer(f"❌ Задача #{task_id} не найдена")
+                elif delete_resp.status == 401:
+                    await message.answer("❌ Токен устарел. Войдите снова: `/login логин пароль`", parse_mode="Markdown")
+                    del user_tokens[user_id]
+                else:
+                    error_text = await delete_resp.text()
+                    logger.error(f"Delete task error: {delete_resp.status} - {error_text}")
+                    await message.answer("❌ Ошибка при удалении задачи")
+                    
+    except aiohttp.ClientError as e:
+        logger.error(f"Network error in delete_task: {e}")
+        await message.answer("❌ Ошибка подключения к серверу")
+    except Exception as e:
+        logger.error(f"Unexpected error in delete_task: {e}")
+        await message.answer("❌ Произошла непредвиденная ошибка")
 @dp.message(Command("login"))
 async def cmd_login(message: types.Message):
     user_id = message.from_user.id
@@ -58,13 +174,8 @@ async def cmd_login(message: types.Message):
                     async with session.put(f"{AUTH_URL}/me",
                                          headers=headers,
                                          json={"telegram_id": user_id}) as bind_resp:
-                        
-                        if bind_resp.status == 200:
-                            user_tokens[user_id] = token
-                            await message.answer("✅ Успешный вход! Теперь доступны команды.")
-                        else:
-                            user_tokens[user_id] = token
-                            await message.answer("✅ Успешный вход! (Telegram ID не привязан)")
+                        user_tokens[user_id] = token
+                        await message.answer("✅ Успешный вход! Теперь доступны команды.")
                 else:
                     error_data = await resp.json()
                     await message.answer(f"❌ Ошибка: {error_data.get('detail', 'Неверный логин или пароль')}")
@@ -113,6 +224,104 @@ async def cmd_tasks(message: types.Message):
     except Exception as e:
         logger.error(f"Tasks error: {e}")
         await message.answer("❌ Ошибка сервера")
+@dp.message(Command("add_task"))
+async def cmd_add_task(message: types.Message):
+    """Добавить новую задачу"""
+    user_id = message.from_user.id
+    
+    if user_id not in user_tokens:
+        await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
+        return
+    
+    args_text = message.text.replace('/add_task', '').strip()
+    
+    if not args_text:
+        await message.answer(
+            "❌ Формат команды:\n"
+            "`/add_task Название задачи | Описание задачи`\n\n"
+            "Примеры:\n"
+            "• `/add_task Купить продукты | Молоко, хлеб, яйца`\n"
+            "• `/add_task Сделать отчет` (описание можно опустить)",
+            parse_mode="Markdown"
+        )
+        return
+    
+    if '|' in args_text:
+        parts = args_text.split('|', 1) 
+        task_name = parts[0].strip()
+        task_description = parts[1].strip() if len(parts) > 1 else ""
+    else:
+        task_name = args_text
+        task_description = ""
+    
+    
+    if not task_name:
+        await message.answer("❌ Название задачи не может быть пустым")
+        return
+    
+    token = user_tokens[user_id]
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json"
+            }
+            
+            # Подготовка данных для создания задачи
+            task_data = {
+                "name": task_name,
+                "description": task_description
+            }
+            
+            async with session.post(
+                f"{BACKEND_URL}/tasks",
+                headers=headers,
+                json=task_data
+            ) as resp:
+                
+                if resp.status == 201:  
+                    created_task = await resp.json()
+                    
+                    
+                    response = (
+                        "✅ *Задача успешно создана!*\n\n"
+                        f"📝 *Название:* {created_task['name']}\n"
+                        f"📋 *ID:* `{created_task['id']}`\n"
+                    )
+                    
+                    if created_task.get('description'):
+                        response += f"📄 *Описание:* {created_task['description']}\n"
+                    
+                    response += (
+                        f"👤 *Создатель:* {created_task['user_id']}\n"
+                        f"📅 *Создана:* {created_task['created_at'][:10]}\n\n"
+                        "Используйте `/tasks` для просмотра всех задач."
+                    )
+                    
+                    await message.answer(response, parse_mode="Markdown")
+                    
+                elif resp.status == 422:  
+                    error_data = await resp.json()
+                    error_detail = error_data.get('detail', [{}])[0]
+                    error_msg = error_detail.get('msg', 'Ошибка валидации')
+                    await message.answer(f"❌ Ошибка валидации: {error_msg}")
+                    
+                elif resp.status == 401:  
+                    await message.answer("❌ Токен устарел. Войдите снова: `/login логин пароль`", parse_mode="Markdown")
+                    del user_tokens[user_id]  
+                    
+                else:
+                    error_text = await resp.text()
+                    logger.error(f"Create task error: {resp.status} - {error_text}")
+                    await message.answer("❌ Ошибка при создании задачи")
+                    
+    except aiohttp.ClientError as e:
+        logger.error(f"Network error in add_task: {e}")
+        await message.answer("❌ Ошибка подключения к серверу")
+    except Exception as e:
+        logger.error(f"Unexpected error in add_task: {e}")
+        await message.answer("❌ Произошла непредвиденная ошибка")
 
 @dp.message(Command("subtasks"))
 async def cmd_subtasks(message: types.Message):
@@ -162,6 +371,100 @@ async def cmd_subtasks(message: types.Message):
     except Exception as e:
         logger.error(f"Subtasks error: {e}")
         await message.answer("❌ Ошибка сервера")
+@dp.message(Command("subtask"))
+async def cmd_get_subtask(message: types.Message):
+    """Получить информацию о конкретной подзадаче"""
+    user_id = message.from_user.id
+    
+    if user_id not in user_tokens:
+        await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
+        return
+    
+    args = message.text.split()
+    if len(args) != 3 or not args[1].isdigit() or not args[2].isdigit():
+        await message.answer(
+            "❌ Формат: `/subtask номер_задачи номер_подзадачи`\n\n"
+            "Пример: `/subtask 5 3`\n\n"
+            "Сначала используйте `/subtasks 5` чтобы узнать ID подзадач задачи #5",
+            parse_mode="Markdown"
+        )
+        return
+    
+    task_id = int(args[1])
+    subtask_id = int(args[2])
+    token = user_tokens[user_id]
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            headers = {"Authorization": f"Bearer {token}"}
+            
+            # Сначала проверяем, существует ли задача
+            async with session.get(f"{BACKEND_URL}/tasks/{task_id}", headers=headers) as task_resp:
+                if task_resp.status != 200:
+                    await message.answer(f"❌ Задача #{task_id} не найдена")
+                    return
+            
+            # Получаем конкретную подзадачу
+            async with session.get(
+                f"{BACKEND_URL}/tasks/{task_id}/subtasks/{subtask_id}",
+                headers=headers
+            ) as resp:
+                
+                if resp.status == 200:
+                    subtask = await resp.json()
+                    
+                    # Форматируем даты для красивого вывода
+                    deadline = subtask['deadline'][:10] if subtask.get('deadline') else "Не установлен"
+                    created_at = subtask['created_at'][:10] if subtask.get('created_at') else "Неизвестно"
+                    
+                    # Определяем статус
+                    if subtask.get('is_completed'):
+                        status_emoji = "✅"
+                        status_text = "Выполнена"
+                    else:
+                        status_emoji = "⏳"
+                        status_text = "В работе"
+                    
+                    response = (
+                        f"📊 *Детальная информация о подзадаче:*\n\n"
+                        f"{status_emoji} *{subtask['name']}*\n"
+                        f"└ ID подзадачи: `{subtask['id']}`\n"
+                        f"└ ID задачи: `{subtask['task_id']}`\n"
+                        f"└ Статус: {status_text}\n"
+                        f"└ Дедлайн: {deadline}\n"
+                        f"└ Создана: {created_at}\n\n"
+                    )
+                    
+                    if subtask.get('description'):
+                        response += f"📄 *Полное описание:*\n{subtask['description']}\n\n"
+                    else:
+                        response += "📄 *Описание:* отсутствует\n\n"
+                    
+                    response += (
+                        f"💡 *Для выполнения:* `/done_sub {subtask['id']}`\n"
+                        f"📋 *Все подзадачи задачи #{task_id}:* `/subtasks {task_id}`"
+                    )
+                    
+                    await message.answer(response, parse_mode="Markdown")
+                    
+                elif resp.status == 404:
+                    await message.answer(f"❌ Подзадача #{subtask_id} не найдена в задаче #{task_id}")
+                    
+                elif resp.status == 401:
+                    await message.answer("❌ Токен устарел. Войдите снова: `/login логин пароль`", parse_mode="Markdown")
+                    del user_tokens[user_id]
+                    
+                else:
+                    error_text = await resp.text()
+                    logger.error(f"Get subtask error: {resp.status} - {error_text}")
+                    await message.answer("❌ Ошибка при получении подзадачи")
+                    
+    except aiohttp.ClientError as e:
+        logger.error(f"Network error in get_subtask: {e}")
+        await message.answer("❌ Ошибка подключения к серверу")
+    except Exception as e:
+        logger.error(f"Unexpected error in get_subtask: {e}")
+        await message.answer("❌ Произошла непредвиденная ошибка")
 
 @dp.message(Command("done"))
 async def cmd_done_task(message: types.Message):
@@ -256,8 +559,10 @@ async def cmd_help(message: types.Message):
 `/login логин пароль` - вход в систему
 `/logout` - выход
 
+`/add_task название | описание` - добавить новую задачу
 `/tasks` - список задач
 `/subtasks номер_задачи` - подзадачи задачи
+`/subtask номер_задачи номер_подзадачи` - детальная информация о подзадаче
 `/done номер_задачи` - выполнить задачу
 `/done_sub номер_подзадачи` - выполнить подзадачу
 
