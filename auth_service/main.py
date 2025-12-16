@@ -213,9 +213,27 @@ def verify_token_endpoint(token_request: VerifyTokenRequest):
         "expires": datetime.fromtimestamp(payload.get("exp")).isoformat() if payload.get("exp") else None
     }
 
-# @app.get("/me", response_model=UserResponse)
-# def get_current_user_info(current_user: User = Depends(get_current_user)):
-#     print("LDJDFJ")
+
+
+@app.get("/verify_token", response_model=dict)
+def verify_token_get(token: str = Depends(security)):
+    payload = verify_token(token.credentials)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Невалидный токен")
+
+    if payload.get("type") != "access":
+        raise HTTPException(status_code=401, detail="Неверный тип токена")
+
+    return {
+        "id": int(payload.get("sub")),
+        "login": payload.get("login"),
+        "username": payload.get("username")
+    }
+
+@app.get("/me", response_model=UserResponse)
+def get_current_user_info(current_user: User = Depends(get_current_user)):
+    print("LDJDFJ")
+
 
 #     return current_user
 
