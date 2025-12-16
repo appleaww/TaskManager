@@ -1,4 +1,3 @@
-
 import json
 import logging
 from datetime import datetime, timedelta
@@ -141,10 +140,6 @@ async def generateSch(task_name, task_description):
     # )
     
     # return completion.choices[0].message.content
-
-
-
-
 class AISubtask(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     description: str = Field(..., min_length=10)
