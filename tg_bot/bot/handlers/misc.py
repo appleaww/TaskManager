@@ -16,8 +16,8 @@ async def cmd_help(message: types.Message):
     """Помощь"""
     help_text = (
         "<b>🔎 Доступные команды</b>\n\n"
-        "<code>/register</code> — регистрация нового пользователя\n"
-        "<code>/login логин пароль </code>— вход в систему\n"
+        "/register - регистрация\n"
+        "/login логин пароль — вход в систему\n"
         "/logout — выход из системы\n\n"
         "<code>/add_task название | описание</code> — добавить задачу\n"
         "/tasks — список задач\n"

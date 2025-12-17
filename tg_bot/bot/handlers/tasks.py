@@ -11,6 +11,17 @@ async def cmd_tasks(message: types.Message):
         await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
         return
     
+    full_text = message.text.strip()
+    if full_text != "/tasks":  # Если есть что-то кроме "/tasks"
+        await message.answer(
+            "⚠️ Команда `/tasks` не принимает аргументов.\n"
+            "Просто введите: `/tasks`",
+            parse_mode="Markdown"
+        )
+        return
+    
+
+
     token = user_tokens[user_id]
     
     try:
@@ -112,7 +123,7 @@ async def cmd_add_task(message: types.Message):
                     response += (
                         f"👤 *Создатель:* {created_task['user_id']}\n"
                         f"📅 *Создана:* {created_task['created_at'][:10]}\n\n"
-                        "Используйте `/tasks` для просмотра всех задач."
+                        "Используйте /tasks для просмотра всех задач."
                     )
                     
                     await message.answer(response, parse_mode="Markdown")
@@ -197,6 +208,36 @@ async def cmd_delete_task(message: types.Message):
         await message.answer("❌ Произошла непредвиденная ошибка")
 
 
+# @dp.message(Command("done"))
+# async def cmd_done_task(message: types.Message):
+#     user_id = message.from_user.id
+    
+#     if user_id not in user_tokens:
+#         await message.answer("❌ Сначала войдите: `/login логин пароль`", parse_mode="Markdown")
+#         return
+    
+#     args = message.text.split()
+#     if len(args) != 2 or not args[1].isdigit():
+#         await message.answer("❌ Формат: `/done номер_задачи`", parse_mode="Markdown")
+#         return
+    
+#     task_id = int(args[1])
+#     token = user_tokens[user_id]
+    
+#     try:
+#         async with aiohttp.ClientSession() as session:
+#             headers = {"Authorization": f"Bearer {token}"}
+            
+#             async with session.post(f"{BACKEND_URL}/tasks/{task_id}/toggle", headers=headers) as resp:
+#                 if resp.status == 200:
+#                     await message.answer(f"✅ Статус задачи #{task_id} изменен")
+#                 else:
+#                     await message.answer("❌ Задача не найдена")
+#     except Exception as e:
+#         logger.error(f"Done task error: {e}")
+#         await message.answer("❌ Ошибка сервера")
+
+
 @dp.message(Command("done"))
 async def cmd_done_task(message: types.Message):
     user_id = message.from_user.id
@@ -217,11 +258,43 @@ async def cmd_done_task(message: types.Message):
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
+            # 1. Сначала получаем все подзадачи задачи
+            async with session.get(f"{BACKEND_URL}/tasks/{task_id}/subtasks", headers=headers) as subtasks_resp:
+                if subtasks_resp.status == 200:
+                    subtasks = await subtasks_resp.json()
+                    
+                    # 2. Выполняем все подзадачи
+                    completed_subtasks = 0
+                    if subtasks:
+                        for subtask in subtasks:
+                            if not subtask.get("is_completed"):  # Выполняем только незавершенные
+                                async with session.post(
+                                    f"{BACKEND_URL}/tasks/{task_id}/subtasks/{subtask['id']}/toggle", 
+                                    headers=headers
+                                ) as toggle_subtask_resp:
+                                    if toggle_subtask_resp.status == 200:
+                                        completed_subtasks += 1
+                        subtask_info = f"\n✅ Выполнено подзадач: {completed_subtasks}/{len(subtasks)}"
+                    else:
+                        subtask_info = "\nℹ️ У задачи нет подзадач"
+                else:
+                    subtask_info = "\n⚠️ Не удалось получить подзадачи"
+            
+            # 3. Выполняем саму задачу
             async with session.post(f"{BACKEND_URL}/tasks/{task_id}/toggle", headers=headers) as resp:
                 if resp.status == 200:
-                    await message.answer(f"✅ Статус задачи #{task_id} изменен")
+                    task_data = await resp.json()
+                    status = "✅ выполнена" if task_data.get("is_completed") else "⏳ в работе"
+                    await message.answer(
+                        f"✅ Задача #{task_id} отмечена как {status}{subtask_info}",
+                        parse_mode="Markdown"
+                    )
                 else:
-                    await message.answer("❌ Задача не найдена")
+                    await message.answer("❌ Задача не найдена или произошла ошибка")
+                    
+    except aiohttp.ClientError as e:
+        logger.error(f"Network error in done_task: {e}")
+        await message.answer("❌ Ошибка подключения к серверу")
     except Exception as e:
-        logger.error(f"Done task error: {e}")
-        await message.answer("❌ Ошибка сервера")
+        logger.error(f"Unexpected error in done_task: {e}")
+        await message.answer("❌ Произошла непредвиденная ошибка")
