@@ -3,13 +3,6 @@ import os
 import extra_streamlit_components as stx
 import time
 
-st.markdown("""
-    <style>
-        :root {
-            color-scheme: dark;
-        }
-    </style>
-""", unsafe_allow_html=True)
 
 st.set_page_config(
     page_title="Task Manager",
@@ -22,38 +15,30 @@ hide_streamlit_style = """
     footer {visibility: hidden;}
     header {visibility: hidden;}
 
-    /* Убрать декор верхней панели */
     [data-testid="stDecoration"] {
         display: none !important;
     }
 
-    /* Убрать кнопку меню */
     [data-testid="collapsedControl"] {
         display: none !important;
     }
 
-    /* Убрать панель инструментов */
     .stToolbar {
         display: none !important;
     }
 
-    /* Убрать контейнер меню */
     .stApp > header {
         display: none !important;
     }
-
-    /* Убрать отступы от скрытых элементов */
     .stApp {
         margin-top: -50px !important;
         padding-top: 0 !important;
     }
 
-    /* Убрать водяной знак Streamlit */
     .stApp::before {
         display: none !important;
     }
 
-    /* Скрыть элементы управления в iframe */
     iframe {
         display: none !important;
     }
