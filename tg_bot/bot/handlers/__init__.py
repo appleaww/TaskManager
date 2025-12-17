@@ -1,1 +1,1 @@
-from . import start, auth, tasks, subtasks, misc, register
+from . import start, auth, tasks, subtasks, misc
