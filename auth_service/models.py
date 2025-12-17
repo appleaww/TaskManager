@@ -1,15 +1,24 @@
+import logging
 from sqlalchemy import create_engine, Column, Integer, String, BigInteger, DateTime, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
 from config import settings
+
+logger = logging.getLogger("auth_service")
+
 DATABASE_URL = settings.database_url
 
 try:
+    logger.info(f"Попытка подключения к БД по URL: {DATABASE_URL.replace(settings.db_password, '***') if settings.db_password else DATABASE_URL}")
     engine = create_engine(DATABASE_URL, pool_pre_ping=True, echo=False)
-    print(f"Подключение к БД установлено")
+
+    with engine.connect() as conn:
+        logger.info("Тестовое подключение к БД выполнено успешно")
+    logger.info("Подключение к БД установлено и настроено")
 except Exception as e:
-    print(f" Ошибка подключения к БД: {e}")
+    logger.error(f"Ошибка подключения к БД: {e}", exc_info=True)
+    logger.error(f"URL подключения: {DATABASE_URL.replace(settings.db_password, '***') if hasattr(settings, 'db_password') and settings.db_password else DATABASE_URL}")
     engine = None
 
 Base = declarative_base()
@@ -32,13 +41,42 @@ class User(Base):
 
 def init_db():
     if engine:
-        Base.metadata.create_all(bind=engine)
+        try:
+            logger.info("Начало инициализации базы данных (создание таблиц)...")
+
+            existing_tables = engine.table_names()
+            logger.info(f"Существующие таблицы в БД: {existing_tables}")
+            
+            Base.metadata.create_all(bind=engine)
+            
+            created_tables = engine.table_names()
+            new_tables = [table for table in created_tables if table not in existing_tables]
+            
+            if new_tables:
+                logger.info(f"Созданы новые таблицы: {new_tables}")
+            else:
+                logger.info("Все таблицы уже существуют, создание не требуется")
+                
+            logger.info("Инициализация базы данных завершена успешно")
+        except Exception as e:
+            logger.error(f"Ошибка при инициализации базы данных: {e}", exc_info=True)
+            raise
+    else:
+        logger.error("Невозможно инициализировать БД: engine не создан")
 
 def get_db():
     if engine is None:
+        logger.error("Попытка получить сессию БД при отсутствующем подключении")
         raise Exception("Нет подключения к БД")
+    
     db = SessionLocal()
     try:
+        logger.debug("Создана новая сессия БД")
         yield db
+    except Exception as e:
+        logger.error(f"Ошибка в сессии БД: {e}", exc_info=True)
+        db.rollback()
+        raise
     finally:
+        logger.debug("Закрытие сессии БД")
         db.close()
