@@ -3,7 +3,6 @@ from aiogram import types
 from aiogram.filters import Command
 from bot.core import dp, user_tokens, BACKEND_URL, logger
 
-# Кэш для соответствия номеров задачам
 task_cache = {}
 
 @dp.message(Command("tasks"))
@@ -36,10 +35,8 @@ async def cmd_tasks(message: types.Message):
                         await message.answer("📭 Задач нет")
                         return
                     
-                    # Сортируем задачи по ID для стабильности
                     tasks_sorted = sorted(tasks, key=lambda x: x['id'])
                     
-                    # Сохраняем соответствие номеров реальным ID
                     number_to_id = {}
                     
                     response = "📋 *Ваши задачи:*\n\n"
@@ -49,10 +46,8 @@ async def cmd_tasks(message: types.Message):
                         response += f"ID: `{i}`\n"
                         response += f"Описание: {task.get('description', '')[:50]}...\n\n"
                         
-                        # Сохраняем соответствие
                         number_to_id[i] = task['id']
                     
-                    # Сохраняем кэш
                     task_cache[user_id] = number_to_id
                     
                     await message.answer(response, parse_mode="Markdown")
@@ -61,7 +56,6 @@ async def cmd_tasks(message: types.Message):
     except Exception as e:
         logger.error(f"Tasks error: {e}")
         await message.answer("❌ Ошибка сервера")
-
 @dp.message(Command("add_task"))
 async def cmd_add_task(message: types.Message):
     """Добавить новую задачу"""
@@ -110,6 +104,7 @@ async def cmd_add_task(message: types.Message):
                 "description": task_description
             }
             
+            # Создаем задачу
             async with session.post(
                 f"{BACKEND_URL}/tasks",
                 headers=headers,
@@ -119,28 +114,53 @@ async def cmd_add_task(message: types.Message):
                 if resp.status == 201:  
                     created_task = await resp.json()
                     
-                    response = (
-                        "✅ *Задача успешно создана!*\n\n"
-                        f"📝 *Название:* {created_task['name']}\n"
-                        f"📋 *Реальный ID:* `{created_task['id']}`\n"
-                    )
-                    
-                    if created_task.get('description'):
-                        response += f"📄 *Описание:* {created_task['description']}\n"
-                    
-                    response += (
-                        f"👤 *Создатель:* {created_task['user_id']}\n"
-                        f"📅 *Создана:* {created_task['created_at'][:10]}\n\n"
-                        "Используйте /tasks для просмотра всех задач."
-                    )
-                    
-                    await message.answer(response, parse_mode="Markdown")
+                    # Теперь получаем все задачи, чтобы определить порядковый номер новой задачи
+                    async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
+                        if all_tasks_resp.status == 200:
+                            all_tasks = await all_tasks_resp.json()
+                            
+                            # Сортируем задачи по ID для стабильности
+                            all_tasks_sorted = sorted(all_tasks, key=lambda x: x['id'])
+                            
+                            # Находим порядковый номер новой задачи
+                            task_number = None
+                            for i, task in enumerate(all_tasks_sorted, 1):  # Начинаем с 1
+                                if task['id'] == created_task['id']:
+                                    task_number = i
+                                    break
+                            
+                            response = (
+                                "✅ *Задача успешно создана!*\n\n"
+                                f"📝 *Название:* {created_task['name']}\n"
+                                f"📋 *Номер задачи:* `{task_number}`\n"
+                            )
+                            
+                            if created_task.get('description'):
+                                response += f"📄 *Описание:* {created_task['description']}\n"
+                            
+                            response += (
+                                f"📅 *Создана:* {created_task['created_at'][:10]}\n\n"
+                                "Для просмотра всех задач: /tasks"
+                            )
+                            
+                            await message.answer(response, parse_mode="Markdown")
+                        else:
+                            # Если не удалось получить все задачи, показываем только базовую информацию
+                            response = (
+                                "✅ *Задача успешно создана!*\n\n"
+                                f"📝 *Название:* {created_task['name']}\n"
+                                f"📋 *ID задачи:* `{created_task['id']}`\n\n"
+                                "⚠️ *Внимание:* Используйте `/tasks` чтобы увидеть номер задачи.\n"
+                                "Сначала посмотрите номер задачи в общем списке, затем используйте\n"
+                                f"например `/done X` где X - номер задачи из списка `/tasks`."
+                            )
+                            await message.answer(response, parse_mode="Markdown")
                     
                 elif resp.status == 422:  
                     error_data = await resp.json()
                     error_detail = error_data.get('detail', [{}])[0]
                     error_msg = error_detail.get('msg', 'Ошибка валидации')
-                    await message.answer(f"❌ Ошибка валидации: {error_msg}")
+                    await message.answer(f"❌ Ошибка валидации: /add_task название | описание")
                     
                 elif resp.status == 401:  
                     await message.answer("❌ Токен устарел. Войдите снова: `/login логин пароль`", parse_mode="Markdown")
