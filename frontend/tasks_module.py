@@ -38,11 +38,15 @@ def toggle_task(task_id):
         response = requests.post(f"{BACKEND_URL}/tasks/{task_id}/toggle", headers=get_headers())
         if response.status_code == 200:
             st.success("Статус задачи изменен!")
-            return response.json()
+            if 'selected_task' in st.session_state and st.session_state.selected_task == task_id:
+                st.session_state.selected_task = None
+            return True
         else:
             st.error(f"Ошибка: {response.json().get('detail')}")
+            return False
     except Exception as e:
         st.error(f"Ошибка соединения: {str(e)}")
+        return False
 
 
 def delete_task(task_id):

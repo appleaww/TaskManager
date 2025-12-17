@@ -32,6 +32,7 @@ st.markdown("""
         font-size: 16px;
         background-color: white !important; 
         color: black !important; 
+        caret-color: black !important;
     }
 
     .stForm {
@@ -96,7 +97,7 @@ st.markdown("""
         font-size: 16px;
         color: black;
     }
-    
+
 </style>
 """, unsafe_allow_html=True)
 AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8001")
@@ -176,13 +177,16 @@ else:
         )
 
     if st.session_state.creating_task:
-        st.markdown('<div class="overlay"><div class="modal"><p>Creating task...</p><div class="stSpinner"></div></div></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="overlay"><div class="modal"><p>Creating task...</p><div class="stSpinner"></div></div></div>',
+            unsafe_allow_html=True)
 
         if st.session_state.task_creation_data:
             name, description = st.session_state.task_creation_data
             try:
                 import requests
                 from utils import get_headers
+
                 payload = {"name": name, "description": description}
                 response = requests.post(
                     f"{BACKEND_URL}/tasks",
