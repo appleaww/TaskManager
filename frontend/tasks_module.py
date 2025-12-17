@@ -37,7 +37,6 @@ def toggle_task(task_id):
     try:
         response = requests.post(f"{BACKEND_URL}/tasks/{task_id}/toggle", headers=get_headers())
         if response.status_code == 200:
-            st.success("Статус задачи изменен!")
             if 'selected_task' in st.session_state and st.session_state.selected_task == task_id:
                 st.session_state.selected_task = None
             return True
@@ -49,17 +48,6 @@ def toggle_task(task_id):
         return False
 
 
-def delete_task(task_id):
-    try:
-        response = requests.delete(f"{BACKEND_URL}/tasks/{task_id}", headers=get_headers())
-        if response.status_code == 204:
-            st.success("Задача удалена!")
-        else:
-            st.error(f"Ошибка удаления задачи: {response.json().get('detail')}")
-    except Exception as e:
-        st.error(f"Ошибка соединения: {str(e)}")
-
-
 def display_tasks():
     st.subheader("Ваши задачи")
     tasks = fetch_tasks()
@@ -69,21 +57,15 @@ def display_tasks():
         return
 
     active_tasks = [task for task in tasks if not task['is_completed']]
+    completed_tasks = [task for task in tasks if task['is_completed']]
 
-    if not active_tasks:
-        st.info("У вас нет активных задач. Все задачи завершены!")
-        if st.button("Показать завершенные задачи"):
-            completed_tasks = [task for task in tasks if task['is_completed']]
-            if completed_tasks:
-                st.subheader("Завершенные задачи")
-                for task in completed_tasks:
-                    st.info(f"✓ {task['name']} - {task['description'][:100]}")
-    else:
+    if active_tasks:
         for task in active_tasks:
             with st.container():
                 col1, col2, col3 = st.columns([4, 1, 1])
 
                 with col1:
+                    st.write(f"**{task['name']}**")
                     if task['description']:
                         st.caption(f"{task['description'][:100]}{'...' if len(task['description']) > 100 else ''}")
                     subtasks_count = len(task.get('subtasks', []))
@@ -112,13 +94,23 @@ def display_tasks():
                         st.rerun()
 
                 st.divider()
+    else:
+        st.info("У вас нет активных задач.")
+
+    if completed_tasks:
+        show_completed = st.checkbox("Показать завершенные задачи", key="show_completed_checkbox")
+
+        if show_completed:
+            st.subheader("Завершенные задачи")
+            for task in completed_tasks:
+                with st.container():
+                    st.info(f"✓ {task['name']} - {task['description'][:100]}")
 
     if st.session_state.selected_task:
         selected_task_data = next((t for t in tasks if t['id'] == st.session_state.selected_task), None)
         if selected_task_data:
             from subtasks_module import display_task_details
             display_task_details(st.session_state.selected_task)
-
 def create_task_page():
     st.markdown("<h2 style='text-align: center;'>Создать новую задачу</h2>", unsafe_allow_html=True)
 
