@@ -332,8 +332,7 @@ async def process_register_api(message: types.Message, username: str, login: str
                 json={
                     "username": username,
                     "login": login,
-                    "password": password,
-                    "telegram_id": telegram_id
+                    "password": password
                 }
             ) as resp:
                 
@@ -408,14 +407,16 @@ async def process_register_api(message: types.Message, username: str, login: str
         await message.answer(
             "❌ <b>Ошибка подключения к серверу.</b>\n\n"
             "Не удалось подключиться к серверу регистрации.\n"
-            "Проверьте интернет-соединение и попробуйте позже."
+            "Проверьте интернет-соединение и попробуйте позже.",
+            parse_mode="HTML"
         )
     except Exception as e:
         logger.error(f"Unexpected error during registration: {e}")
         await message.answer(
             "❌ <b>Непредвиденная ошибка.</b>\n\n"
             "Произошла непредвиденная ошибка при регистрации.\n"
-            "Пожалуйста, попробуйте еще раз или обратитесь к администратору."
+            "Пожалуйста, попробуйте еще раз или обратитесь к администратору.",
+            parse_mode="HTML"
         )
     
     # Очищаем состояние FSM

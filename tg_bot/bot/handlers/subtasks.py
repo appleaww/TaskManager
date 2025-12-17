@@ -3,6 +3,10 @@ from aiogram import types
 from aiogram.filters import Command
 from bot.core import dp, user_tokens, BACKEND_URL, logger
 
+# Кэш для соответствия номеров задачам
+task_cache = {}
+subtask_cache = {}
+
 @dp.message(Command("subtasks"))
 async def cmd_subtasks(message: types.Message):
     """Показать подзадачи задачи"""
@@ -17,33 +21,81 @@ async def cmd_subtasks(message: types.Message):
         await message.answer("❌ Формат: `/subtasks номер_задачи`", parse_mode="Markdown")
         return
     
-    task_id = int(args[1])
+    task_number = int(args[1])  # Порядковый номер задачи
     token = user_tokens[user_id]
     
     try:
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
-            async with session.get(f"{BACKEND_URL}/tasks/{task_id}", headers=headers) as task_resp:
+            # Получаем все задачи, чтобы найти реальный ID по порядковому номеру
+            async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
+                if all_tasks_resp.status != 200:
+                    await message.answer("❌ Ошибка загрузки задач")
+                    return
+                
+                all_tasks = await all_tasks_resp.json()
+                
+                # Сортируем задачи по ID для стабильности
+                all_tasks_sorted = sorted(all_tasks, key=lambda x: x['id'])
+                
+                # Проверяем, существует ли задача с таким порядковым номером
+                if task_number < 1 or task_number > len(all_tasks_sorted):
+                    await message.answer(f"❌ Задача с номером #{task_number} не найдена")
+                    return
+                
+                # Находим реальный ID задачи
+                task_data = all_tasks_sorted[task_number - 1]
+                real_task_id = task_data['id']
+                
+                # Сохраняем в кэш для других команд
+                if user_id not in subtask_cache:
+                    subtask_cache[user_id] = {}
+                subtask_cache[user_id][task_number] = {
+                    'real_id': real_task_id,
+                    'task_data': task_data
+                }
+            
+            # Проверяем существование задачи
+            async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}", headers=headers) as task_resp:
                 if task_resp.status != 200:
                     await message.answer("❌ Задача не найдена")
                     return
             
-            async with session.get(f"{BACKEND_URL}/tasks/{task_id}/subtasks", headers=headers) as resp:
+            # Получаем подзадачи
+            async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}/subtasks", headers=headers) as resp:
                 if resp.status == 200:
                     subtasks = await resp.json()
                     
                     if not subtasks:
-                        await message.answer(f"📭 У задачи #{task_id} нет подзадач")
+                        await message.answer(f"📭 У задачи #{task_number} нет подзадач")
                         return
                     
-                    response = f"📊 *Подзадачи задачи #{task_id}:*\n\n"
-                    for subtask in subtasks:
+                    # Сортируем подзадачи по ID
+                    subtasks_sorted = sorted(subtasks, key=lambda x: x['id'])
+                    
+                    response = f"📊 *Подзадачи задачи #{task_number}:*\n\n"
+                    
+                    # Сохраняем соответствие номеров подзадач реальным ID
+                    subtask_number_to_id = {}
+                    
+                    for i, subtask in enumerate(subtasks_sorted, 1):
                         status = "✅" if subtask.get("is_completed") else "⏳"
                         response += f"{status} *{subtask['name']}*\n"
-                        response += f"ID подзадачи: `{subtask['id']}`\n"
+                        response += f"ID подзадачи: `{i}`\n"
                         response += f"Дедлайн: {subtask['deadline'][:10]}\n"
                         response += f"Описание: {subtask.get('description', '')[:50]}...\n\n"
+                        
+                        # Сохраняем соответствие
+                        subtask_number_to_id[i] = subtask['id']
+                    
+                    # Сохраняем кэш подзадач
+                    if user_id not in subtask_cache:
+                        subtask_cache[user_id] = {}
+                    if task_number not in subtask_cache[user_id]:
+                        subtask_cache[user_id][task_number] = {}
+                    
+                    subtask_cache[user_id][task_number]['subtasks'] = subtask_number_to_id
                     
                     await message.answer(response, parse_mode="Markdown")
                 else:
@@ -71,23 +123,53 @@ async def cmd_get_subtask(message: types.Message):
         )
         return
     
-    task_id = int(args[1])
-    subtask_id = int(args[2])
+    task_number = int(args[1])
+    subtask_number = int(args[2])
     token = user_tokens[user_id]
     
     try:
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
-            # Сначала проверяем, существует ли задача
-            async with session.get(f"{BACKEND_URL}/tasks/{task_id}", headers=headers) as task_resp:
-                if task_resp.status != 200:
-                    await message.answer(f"❌ Задача #{task_id} не найдена")
+            # Получаем все задачи, чтобы найти реальный ID задачи
+            async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
+                if all_tasks_resp.status != 200:
+                    await message.answer("❌ Ошибка загрузки задач")
                     return
+                
+                all_tasks = await all_tasks_resp.json()
+                all_tasks_sorted = sorted(all_tasks, key=lambda x: x['id'])
+                
+                if task_number < 1 or task_number > len(all_tasks_sorted):
+                    await message.answer(f"❌ Задача #{task_number} не найдена")
+                    return
+                
+                real_task_id = all_tasks_sorted[task_number - 1]['id']
+            
+            # Сначала проверяем, существует ли задача
+            async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}", headers=headers) as task_resp:
+                if task_resp.status != 200:
+                    await message.answer(f"❌ Задача #{task_number} не найдена")
+                    return
+            
+            # Получаем все подзадачи задачи, чтобы найти реальный ID подзадачи
+            async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}/subtasks", headers=headers) as all_subtasks_resp:
+                if all_subtasks_resp.status != 200:
+                    await message.answer(f"❌ Ошибка загрузки подзадач задачи #{task_number}")
+                    return
+                
+                all_subtasks = await all_subtasks_resp.json()
+                all_subtasks_sorted = sorted(all_subtasks, key=lambda x: x['id'])
+                
+                if subtask_number < 1 or subtask_number > len(all_subtasks_sorted):
+                    await message.answer(f"❌ Подзадача #{subtask_number} не найдена в задаче #{task_number}")
+                    return
+                
+                real_subtask_id = all_subtasks_sorted[subtask_number - 1]['id']
             
             # Получаем конкретную подзадачу
             async with session.get(
-                f"{BACKEND_URL}/tasks/{task_id}/subtasks/{subtask_id}",
+                f"{BACKEND_URL}/tasks/{real_task_id}/subtasks/{real_subtask_id}",
                 headers=headers
             ) as resp:
                 
@@ -109,8 +191,8 @@ async def cmd_get_subtask(message: types.Message):
                     response = (
                         f"📊 *Детальная информация о подзадаче:*\n\n"
                         f"{status_emoji} *{subtask['name']}*\n"
-                        f"└ ID подзадачи: `{subtask['id']}`\n"
-                        f"└ ID задачи: `{subtask['task_id']}`\n"
+                        f"└ ID подзадачи: `{subtask_number}`\n"
+                        f"└ ID задачи: `{task_number}`\n"
                         f"└ Статус: {status_text}\n"
                         f"└ Дедлайн: {deadline}\n"
                         f"└ Создана: {created_at}\n\n"
@@ -122,14 +204,14 @@ async def cmd_get_subtask(message: types.Message):
                         response += "📄 *Описание:* отсутствует\n\n"
                     
                     response += (
-                        f"💡 *Для выполнения:* `/done_sub {subtask['id']}`\n"
-                        f"📋 *Все подзадачи задачи #{task_id}:* `/subtasks {task_id}`"
+                        f"💡 *Для выполнения:* `/done_sub {task_number} {subtask_number}`\n"
+                        f"📋 *Все подзадачи задачи #{task_number}:* `/subtasks {task_number}`"
                     )
                     
                     await message.answer(response, parse_mode="Markdown")
                     
                 elif resp.status == 404:
-                    await message.answer(f"❌ Подзадача #{subtask_id} не найдена в задаче #{task_id}")
+                    await message.answer(f"❌ Подзадача #{subtask_number} не найдена в задаче #{task_number}")
                     
                 elif resp.status == 401:
                     await message.answer("❌ Токен устарел. Войдите снова: `/login логин пароль`", parse_mode="Markdown")
@@ -147,7 +229,6 @@ async def cmd_get_subtask(message: types.Message):
         logger.error(f"Unexpected error in get_subtask: {e}")
         await message.answer("❌ Произошла непредвиденная ошибка")
 
-
 @dp.message(Command("done_sub"))
 async def cmd_done_subtask(message: types.Message):
     user_id = message.from_user.id
@@ -157,47 +238,62 @@ async def cmd_done_subtask(message: types.Message):
         return
     
     args = message.text.split()
-    if len(args) != 2 or not args[1].isdigit():
-        await message.answer("❌ Формат: `/done_sub номер_подзадачи`", parse_mode="Markdown")
+    if len(args) != 3 or not args[1].isdigit() or not args[2].isdigit():
+        await message.answer(
+            "❌ Формат: `/done_sub номер_задачи номер_подзадачи`\n\n"
+            "Пример: `/done_sub 5 3`\n\n"
+            "Используйте `/subtasks 5` чтобы узнать номера подзадач задачи #5",
+            parse_mode="Markdown"
+        )
         return
     
-    subtask_id = int(args[1])
+    task_number = int(args[1])
+    subtask_number = int(args[2])
     token = user_tokens[user_id]
     
     try:
-        # Нужно найти задачу, к которой принадлежит подзадача
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
-            # Получаем все задачи
-            async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as resp:
-                if resp.status != 200:
+            # Получаем все задачи, чтобы найти реальный ID задачи
+            async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
+                if all_tasks_resp.status != 200:
                     await message.answer("❌ Ошибка загрузки задач")
                     return
                 
-                tasks = await resp.json()
-
-                task_id = None
-                for task in tasks:
-                    async with session.get(f"{BACKEND_URL}/tasks/{task['id']}/subtasks", headers=headers) as sub_resp:
-                        if sub_resp.status == 200:
-                            subtasks = await sub_resp.json()
-                            for subtask in subtasks:
-                                if subtask['id'] == subtask_id:
-                                    task_id = task['id']
-                                    break
-                    if task_id:
-                        break
+                all_tasks = await all_tasks_resp.json()
+                all_tasks_sorted = sorted(all_tasks, key=lambda x: x['id'])
                 
-                if not task_id:
-                    await message.answer("❌ Подзадача не найдена")
+                if task_number < 1 or task_number > len(all_tasks_sorted):
+                    await message.answer(f"❌ Задача #{task_number} не найдена")
                     return
                 
-                async with session.post(f"{BACKEND_URL}/tasks/{task_id}/subtasks/{subtask_id}/toggle", headers=headers) as toggle_resp:
-                    if toggle_resp.status == 200:
-                        await message.answer(f"✅ Статус подзадачи #{subtask_id} изменен")
-                    else:
-                        await message.answer("❌ Ошибка")
+                real_task_id = all_tasks_sorted[task_number - 1]['id']
+            
+            # Получаем все подзадачи задачи, чтобы найти реальный ID подзадачи
+            async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}/subtasks", headers=headers) as all_subtasks_resp:
+                if all_subtasks_resp.status != 200:
+                    await message.answer(f"❌ Ошибка загрузки подзадач задачи #{task_number}")
+                    return
+                
+                all_subtasks = await all_subtasks_resp.json()
+                all_subtasks_sorted = sorted(all_subtasks, key=lambda x: x['id'])
+                
+                if subtask_number < 1 or subtask_number > len(all_subtasks_sorted):
+                    await message.answer(f"❌ Подзадача #{subtask_number} не найдена в задаче #{task_number}")
+                    return
+                
+                real_subtask_id = all_subtasks_sorted[subtask_number - 1]['id']
+            
+            # Выполняем подзадачу
+            async with session.post(
+                f"{BACKEND_URL}/tasks/{real_task_id}/subtasks/{real_subtask_id}/toggle", 
+                headers=headers
+            ) as toggle_resp:
+                if toggle_resp.status == 200:
+                    await message.answer(f"✅ Статус подзадачи #{subtask_number} задачи #{task_number} изменен")
+                else:
+                    await message.answer("❌ Ошибка")
     except Exception as e:
         logger.error(f"Done subtask error: {e}")
         await message.answer("❌ Ошибка сервера")
