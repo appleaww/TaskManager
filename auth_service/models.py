@@ -2,11 +2,7 @@ from sqlalchemy import create_engine, Column, Integer, String, BigInteger, DateT
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
-from dotenv import load_dotenv
 from config import settings
-import os
-
-
 DATABASE_URL = settings.database_url
 
 try:
