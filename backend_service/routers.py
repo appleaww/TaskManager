@@ -198,20 +198,22 @@ async def create_task(
         db.refresh(db_task)
         
         
-        # loop = asyncio.get_running_loop()
-        # await loop.run_in_executor(
-        #     db_executor,
-        #     sync_split_task,
-        #     db_task.id, db_task.name, db_task.description, db_task.user_id
-        # )
-        sync_split_task(db_task.id, db_task.name, db_task.description, db_task.user_id)
-        task_with_subtasks = db.query(Task).filter(Task.id == db_task.id).first()
-        
-        subtasks = db.query(SubTask).filter(SubTask.task_id == db_task.id).all()
-        task_with_subtasks.subtasks = subtasks
-        
+        loop = asyncio.get_running_loop()
 
-        return task_with_subtasks
+       
+        try:
+            await loop.run_in_executor(db_executor,sync_split_task,db_task.id, db_task.name, db_task.description, db_task.user_id)
+            # sync_split_task(db_task.id, db_task.name, db_task.description, db_task.user_id)     
+            task_with_subtasks = db.query(Task).filter(Task.id == db_task.id).first()       
+            subtasks = db.query(SubTask).filter(SubTask.task_id == db_task.id).all()
+            task_with_subtasks.subtasks = subtasks
+            return task_with_subtasks
+        except:
+            print("EZXFDKFLDJFLDKAF")
+            taska = db.query(Task).filter(Task.id == db_task.id).first()
+            db.delete(taska)
+            db.commit()
+            raise
         
     except Exception as e:
         db.rollback()

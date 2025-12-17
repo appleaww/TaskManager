@@ -37,7 +37,7 @@ class AIResponse(BaseModel):
 class SubtaskResponse(BaseModel):
     name: str
     description: str
-    deadline: str  # ISO формат
+    deadline: str 
 
 class SplitResponse(BaseModel):
     subtasks: List[SubtaskResponse]
@@ -94,24 +94,6 @@ async def generateSch(task_name, task_description):
 
 Начни ответ сразу с JSON, без пояснений.
 """
-#     return """
-# {
-#   "task_name": "Исходное название задачи",
-#   "strategy": "краткое описание стратегии разбивки",
-#   "subtasks": [
-#     {
-#       "name": "Название подзадачи 1",
-#       "description": "Подробное описание подзадачи 1",
-#       "deadline_offset_days": 3
-#     },
-#     {
-#       "name": "Название подзадачи 2",
-#       "description": "Подробное описание подзадачи 2",
-#       "deadline_offset_days": 7
-#     }
-#   ]
-# }
-#     """
     try:
         completion = await client.chat.completions.create(
             model="tngtech/deepseek-r1t2-chimera:free",
@@ -129,19 +111,6 @@ async def generateSch(task_name, task_description):
     
     except Exception as e:
         raise
-
-    # completion = client.chat.completions.create(
-    #     model="tngtech/deepseek-r1t2-chimera:free",
-    #     messages=[
-    #         {
-    #         "role": "user",
-    #         "content": prompt
-    #         }
-    #     ]
-    # )
-    
-    # return completion.choices[0].message.content
-
 
 
 
@@ -205,6 +174,7 @@ async def split_task(task_data: TaskData):
         result = await split_with_ai(task_data)
         return result
     except Exception as e:
+        print(str(e))
         raise HTTPException(status_code=500, detail=f"Внутренняя ошибка сервера: {str(e)}")
 
 

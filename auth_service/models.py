@@ -4,7 +4,6 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
 from config import settings
 DATABASE_URL = settings.database_url
-
 try:
     engine = create_engine(DATABASE_URL, pool_pre_ping=True, echo=False)
     print(f"Подключение к БД установлено")
