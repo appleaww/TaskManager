@@ -3,70 +3,186 @@ import os
 import extra_streamlit_components as stx
 import time
 
+st.markdown("""
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+    </style>
+""", unsafe_allow_html=True)
+
 st.set_page_config(
     page_title="Task Manager",
-    layout="wide"
+    layout="wide",
 )
+
+hide_streamlit_style = """
+    <style>
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header {visibility: hidden;}
+
+    /* Убрать декор верхней панели */
+    [data-testid="stDecoration"] {
+        display: none !important;
+    }
+
+    /* Убрать кнопку меню */
+    [data-testid="collapsedControl"] {
+        display: none !important;
+    }
+
+    /* Убрать панель инструментов */
+    .stToolbar {
+        display: none !important;
+    }
+
+    /* Убрать контейнер меню */
+    .stApp > header {
+        display: none !important;
+    }
+
+    /* Убрать отступы от скрытых элементов */
+    .stApp {
+        margin-top: -50px !important;
+        padding-top: 0 !important;
+    }
+
+    /* Убрать водяной знак Streamlit */
+    .stApp::before {
+        display: none !important;
+    }
+
+    /* Скрыть элементы управления в iframe */
+    iframe {
+        display: none !important;
+    }
+    </style>
+"""
+st.markdown(hide_streamlit_style, unsafe_allow_html=True)
+
 st.markdown("""
 <style>
+    /* Основные стили */
     .stApp {
-        max-width: none; 
+        max-width: none;
+        background-color: #0e1117 !important;
+        color: white !important;
+    }
+
+    .main > div {
+        background-color: #0e1117 !important;
     }
 
     h1, h2, h3 {
         margin-bottom: 1.5rem !important;
+        color: white !important;
     }
 
+    /* ОБЫЧНЫЕ КНОПКИ*/
     .stButton button {
         border-radius: 8px;
-        padding: 10px 24px;
+        padding: 8px 16px;
         font-size: 16px;
         font-weight: 500;
-        width: 100%; 
+        width: 100%;
+        background-color: #2196F3 !important;
+        color: white !important;
+        border: 1px solid #2196F3 !important;
+        min-height: 36px !important;
+        height: 36px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .stButton button:hover {
+        background-color: #1976D2 !important;
+        border: 1px solid #1976D2 !important;
+    }
+
+    /* КНОПКИ В ФОРМАХ*/
+    button[kind="formSubmit"] {
+        background-color: #4CAF50 !important;
+        color: white !important;
+        border: 1px solid #4CAF50 !important;
+    }
+
+    button[kind="formSubmit"]:hover {
+        background-color: #45a049 !important;
+        border: 1px solid #45a049 !important;
+        color: white !important;
+    }
+
+    /*КНОПКА "ЗАВЕРШЕНО"*/
+    .green-button {
+        background-color: #4CAF50 !important;
+        color: white !important;
+        border: 1px solid #4CAF50 !important;
+        cursor: default !important;
+        margin: 0 !important;
+        padding: 8px 16px !important;
+        min-height: 36px !important;
+        height: 36px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .green-button:hover {
+        background-color: #45a049 !important;
+        border: 1px solid #45a049 !important;
     }
 
     .stTextInput input, .stTextArea textarea, .stNumberInput input {
         border-radius: 8px;
-        border: 1px solid #ddd;
+        border: 1px solid #555 !important;
         padding: 12px;
         font-size: 16px;
-        background-color: white !important; 
-        color: black !important; 
-        caret-color: black !important;
+        background-color: #1e1e1e !important;
+        color: white !important;
+        caret-color: white !important;
+    }
+
+    .stTextInput label, .stTextArea label, .stNumberInput label {
+        color: white !important;
     }
 
     .stForm {
-        border: 1px solid #e9ecef;
+        border: 1px solid #444;
         border-radius: 12px;
-        padding: 40px;  
-        background-color: black;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
-        max-width: 600px;  
+        padding: 40px;
+        background-color: #1e1e1e !important;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        max-width: 600px;
         margin: 0 auto;
     }
 
+    .stForm h3 {
+        color: white !important;
+    }
+
     .task-card {
-        border: 1px solid #e0e0e0;
+        border: 1px solid #444;
         border-radius: 10px;
         padding: 15px;
         margin-bottom: 10px;
-        background-color: #f9f9f9;
+        background-color: #1e1e1e;
+        color: white;
     }
-    .green-button {
-    background-color: #4CAF50 !important;
-    color: white !important;
-    border: 1px solid #4CAF50 !important;
-    cursor: default !important;
-    } 
 
-    .green-button:hover {
-    background-color: #45a049 !important;
-    border: 1px solid #45a049 !important;
+    .stRadio > div {
+        background-color: #1e1e1e;
+        padding: 10px;
+        border-radius: 8px;
+    }
+
+    .stRadio label {
+        color: white !important;
     }
 
     .subtask-button {
         width: 100% !important;
-        min-height: 40px !important;
         margin: 5px 0 !important;
     }
 
@@ -76,7 +192,7 @@ st.markdown("""
         left: 0;
         width: 100vw;
         height: 100vh;
-        background-color: rgba(0, 0, 0, 0.5);
+        background-color: rgba(0, 0, 0, 0.7);
         display: flex;
         justify-content: center;
         align-items: center;
@@ -84,22 +200,105 @@ st.markdown("""
     }
 
     .modal {
-        background-color: white;
+        background-color: #1e1e1e;
         padding: 20px;
         border-radius: 8px;
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
         text-align: center;
         width: 300px;
+        border: 1px solid #444;
     }
 
     .modal p {
         margin-bottom: 10px;
         font-size: 16px;
-        color: black;
+        color: white;
     }
 
+    /*Меню*/
+    [data-testid="stSidebar"] {
+        background-color: #1e2a3a !important;
+        border-right: 2px solid #2d3b4d !important;
+    }
+
+    [data-testid="stSidebar"] h1 {
+        color: white !important;
+        border-bottom: 1px solid #2d3b4d;
+        padding-bottom: 10px;
+        margin-bottom: 20px !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio {
+        background-color: transparent !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio > div {
+        background-color: transparent !important;
+        padding: 0 !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio label {
+        color: #c0c0c0 !important;
+        padding: 10px 15px !important;
+        border-radius: 6px !important;
+        margin: 5px 0 !important;
+        transition: all 0.3s ease !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio label:hover {
+        background-color: #2d3b4d !important;
+        color: white !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
+        background-color: #4CAF50 !important;
+        color: white !important;
+        font-weight: 600 !important;
+    }
+
+    [data-testid="stSidebar"] .stRadio label[data-disabled="true"] {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    [data-testid="stSidebar"] hr {
+        border-color: #2d3b4d !important;
+        margin: 20px 0 !important;
+    }
+
+    /* Дополнительные стили */
+    .stForm button {
+        white-space: nowrap !important;
+    }
+
+    .main .block-container {
+        padding-top: 1rem !important;
+        padding-bottom: 1rem !important;
+    }
+
+    /* Кнопки в подзадачах - выравнивание */
+    div[data-testid="column"] {
+        justify-content: center !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+   
+    div[data-testid="column"] button {
+        min-height: 36px !important;
+        height: 36px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 2px 0 !important;
+    }
+
+    .stButton {
+        margin: 0 !important;
+    }
 </style>
 """, unsafe_allow_html=True)
+
 AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8001")
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8002")
 

@@ -53,7 +53,7 @@ def register_callback(cookie_manager):
     username = st.session_state.reg_username
     reg_login = st.session_state.reg_login
     reg_password = st.session_state.reg_password
-    telegram_id = st.session_state.telegram_id if 'telegram_id' in st.session_state else 0
+
 
     if not username or not reg_login or not reg_password:
         st.session_state.register_error = "Пожалуйста, заполните обязательные поля"
@@ -64,7 +64,6 @@ def register_callback(cookie_manager):
             "username": username,
             "login": reg_login,
             "password": reg_password,
-            "telegram_id": telegram_id if telegram_id > 0 else None
         }
         response = requests.post(f"{AUTH_URL}/register", json=payload, timeout=10)
         if response.status_code == 200:
@@ -83,6 +82,7 @@ def register_callback(cookie_manager):
     except Exception as e:
         st.session_state.register_error = f"Ошибка соединения: {str(e)}"
 
+
 def handle_auth(cookie_manager):
     tab1, tab2 = st.tabs(["Вход", "Регистрация"])
 
@@ -91,9 +91,9 @@ def handle_auth(cookie_manager):
         with st.form("login_form"):
             st.text_input("Логин", key="login_input")
             st.text_input("Пароль", type="password", key="password_input")
-            col1, col2, col3 = st.columns([1, 1, 1])
-            with col2:
-                st.form_submit_button("Войти", on_click=login_callback, args=(cookie_manager,))
+            st.markdown("<div style='text-align: center;'>", unsafe_allow_html=True)
+            st.form_submit_button("Войти", on_click=login_callback, args=(cookie_manager,), type="primary")
+            st.markdown("</div>", unsafe_allow_html=True)
         if 'login_error' in st.session_state:
             st.error(st.session_state.login_error)
             del st.session_state.login_error
@@ -104,10 +104,9 @@ def handle_auth(cookie_manager):
             st.text_input("Имя пользователя", key="reg_username")
             st.text_input("Логин (для входа)", key="reg_login")
             st.text_input("Пароль", type="password", key="reg_password")
-            st.number_input("Telegram ID (опционально)", min_value=0, value=0, key="telegram_id")
-            col1, col2, col3 = st.columns([1, 1, 1])
-            with col2:
-                st.form_submit_button("Зарегистрироваться", on_click=register_callback, args=(cookie_manager,))
+            st.markdown("<div style='text-align: center;'>", unsafe_allow_html=True)
+            st.form_submit_button("Зарегистрироваться", on_click=register_callback, args=(cookie_manager,), type="primary")
+            st.markdown("</div>", unsafe_allow_html=True)
         if 'register_error' in st.session_state:
             st.error(st.session_state.register_error)
             del st.session_state.register_error
