@@ -18,9 +18,12 @@ from sqlalchemy.orm import sessionmaker, Session, relationship
 from sqlalchemy.sql import func
 import uvicorn
 
+lvl = logging.ERROR
+if settings.logging_level == "INFO":
+    lvl = logging.INFO
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=lvl,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S',
     handlers=[

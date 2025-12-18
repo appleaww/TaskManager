@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     auth_service_url :str
     # secret_key: str
     task_splitter_service_url: str
+    logging_level:str
     class Config:
         env_file = None
 

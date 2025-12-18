@@ -4,6 +4,7 @@ class Settings(BaseSettings):
     database_url: str
     host: str = "0.0.0.0"
     secret_key: str
+    logging_level:str
     class Config:
         env_file = None
 

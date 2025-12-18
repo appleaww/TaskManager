@@ -6,8 +6,12 @@ from config import settings
 from models import init_db
 from routers import router
 
+lvl = logging.ERROR
+if settings.logging_level == "INFO":
+    lvl = logging.INFO
+
 logging.basicConfig(
-    level=logging.INFO,
+    level=lvl,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S',
     handlers=[
@@ -34,4 +38,4 @@ def startup():
 if __name__ == "__main__":
     logger.info(f"Запуск приложения через uvicorn на {settings.host}:{settings.port}")
     import uvicorn
-    uvicorn.run(app, host=settings.host, port=settings.port, reload=False)
+    uvicorn.run(app, host=settings.host, port=settings.port, reload=False,log_level="info")

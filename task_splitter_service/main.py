@@ -9,8 +9,12 @@ import aiohttp
 import asyncio
 from openai import AsyncOpenAI
 
+lvl = logging.ERROR
+if settings.logging_level == "INFO":
+    lvl = logging.INFO
+
 logging.basicConfig(
-    level=logging.INFO,
+    level=lvl,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S',
     handlers=[
