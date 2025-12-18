@@ -46,7 +46,7 @@ def sync_split_task(task_id: int, task_name: str, task_description: str, user_id
             settings.task_splitter_service_url + "/split",
             json=task_data,
             headers={"Content-Type": "application/json"},
-            timeout=60.0
+            timeout=120.0
         )
         
         if response.status_code == 200:
@@ -136,42 +136,7 @@ def get_or_create_user(db: Session, user_id: int) -> User:
     return user
 
 
-@router.get("/")
-def root():
-    """Корневой эндпоинт"""
-    logger.info("Запрос корневого эндпоинта")
-    return {
-        "message": "Task Management Backend API",
-        "version": "1.0.0",
-        "docs": "/docs",
-        "health": "/health"
-    }
 
-@router.get("/health")
-def health_check(db: Session = Depends(get_db)):
-    try:
-        logger.info("Запрос health check")
-        db.execute("SELECT 1")
-        task_count = db.query(Task).count()
-        user_count = db.query(User).count()
-        
-        logger.info(f"Health check успешен: tasks_count={task_count}, users_count={user_count}")
-        return {
-            "status": "healthy",
-            "service": "backend",
-            "database": "connected",
-            "tasks_count": task_count,
-            "users_count": user_count,
-            "timestamp": datetime.now().isoformat()
-        }
-    except Exception as e:
-        logger.error(f"Ошибка health check: {e}")
-        return {
-            "status": "unhealthy",
-            "service": "backend",
-            "database": f"error: {str(e)}",
-            "timestamp": datetime.now().isoformat()
-        }
 
 
 @router.get("/tasks", response_model=List[TaskResponse])

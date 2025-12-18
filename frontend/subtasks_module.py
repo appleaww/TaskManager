@@ -109,7 +109,7 @@ def display_task_details(task_id):
                             unsafe_allow_html=True
                         )
                     else:
-                        if st.button("Выполнено", key=f"toggle_sub_{sub['id']}"):
+                        if st.button("Выполнить", key=f"toggle_sub_{sub['id']}"):
                             toggle_subtask(task_id, sub['id'])
                             st.rerun()
                     st.markdown('</div>', unsafe_allow_html=True)

@@ -2,9 +2,14 @@ import asyncio
 import logging
 import bot.handlers 
 from bot.core import set_bot_commands, dp, bot
+from config import settings
+
+lvl = logging.ERROR
+if settings.logging_level == "INFO":
+    lvl = logging.INFO
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=lvl,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     handlers=[
         logging.FileHandler("bot.log"),

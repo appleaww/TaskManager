@@ -25,7 +25,6 @@ async def cmd_help(message: types.Message):
         "<code>/done_sub номер_задачи номер_подзадачи</code>— выполнить подзадачу\n"
         "<code>/delete_task номер_задачи </code>— удалить задачу\n\n"
         "💡 <b>Примеры</b>\n"
-        "<code>/login user123 mypassword</code>\n"
         "<code>/add_task диплом | как написать диплом</code>\n"
         "<code>/done_sub 5 3</code>"        
     )

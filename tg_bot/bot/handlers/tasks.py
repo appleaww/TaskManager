@@ -102,7 +102,7 @@ async def cmd_add_task(message: types.Message):
                 "name": task_name,
                 "description": task_description
             }
-            
+            await message.answer("Подождите, задача обрабатывается...")
 
             async with session.post(
                 f"{BACKEND_URL}/tasks",

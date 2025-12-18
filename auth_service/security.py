@@ -7,7 +7,7 @@ from typing import Optional
 
 SECRET_KEY = settings.secret_key
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+ACCESS_TOKEN_EXPIRE_MINUTES = 300000
 
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)

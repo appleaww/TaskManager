@@ -62,13 +62,14 @@ services:
       AUTH_URL: http://auth_service:${AUTH_PORT}
       BACKEND_URL: http://backend_service:${BACKEND_PORT}
       BOT_TOKEN: ${BOT_TOKEN}
+      LOGGING_LEVEL: ${LOGGING_LEVEL}
     networks:
       - internal
   frontend:
     build: ./frontend
     container_name: frontend_service
     ports:
-      - "8501:8501"
+      - "${FRONTEND_HOST_PORT}:8501"
     environment:
       AUTH_URL: http://auth_service:${AUTH_PORT}
       BACKEND_URL: http://backend_service:${BACKEND_PORT}
