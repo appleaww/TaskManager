@@ -1,24 +1,14 @@
-import os
-import sys
-from datetime import datetime, timedelta
-from typing import List, Optional, Dict, Any, Generator
-import json
+from typing import Generator
 import logging
-import asyncio
-
 from config import settings
 from fastapi import FastAPI, HTTPException, Depends, status, BackgroundTasks
 from fastapi.security import HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-import httpx
-
 from sqlalchemy import create_engine, Column, Integer, String, Text, BigInteger, DateTime, ForeignKey, Boolean, and_
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session, relationship
 from sqlalchemy.sql import func
-
-from concurrent.futures import ThreadPoolExecutor
 
 
 logger = logging.getLogger(__name__)
