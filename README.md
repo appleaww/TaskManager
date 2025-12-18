@@ -11,6 +11,3 @@ https://miro.com/welcomeonboard/QjREVG82VVBYMU13aS9yNW1QdWZtdlpLd1BrL1FuZ1IwbFQ4
 **Хочешь начать? Тогда скорее регистрируйся! 🚀**
 
 **Ссылка на нашего ТГ бота https://t.me/taskffbot**
-
-
-https://miro.com/welcomeonboard/QjREVG82VVBYMU13aS9yNW1QdWZtdlpLd1BrL1FuZ1IwbFQ4SThyWGo5QnBWWEwrZWd0UXpqL1A5Vmw3Q0RnV0VwcC9DME1CZVpDOXhpZzVhN0FOUmtjUmxTRDIwK1diZHROMjR
