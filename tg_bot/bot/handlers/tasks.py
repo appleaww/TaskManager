@@ -72,8 +72,7 @@ async def cmd_add_task(message: types.Message):
             "❌ Формат команды:\n"
             "`/add_task Название задачи | Описание задачи`\n\n"
             "Примеры:\n"
-            "• `/add_task Купить продукты | Молоко, хлеб, яйца`\n"
-            "• `/add_task Сделать отчет` (описание можно опустить)",
+            "• `/add_task Купить продукты | Молоко, хлеб, яйца`\n",
             parse_mode="Markdown"
         )
         return
@@ -104,7 +103,7 @@ async def cmd_add_task(message: types.Message):
                 "description": task_description
             }
             
-            # Создаем задачу
+
             async with session.post(
                 f"{BACKEND_URL}/tasks",
                 headers=headers,
@@ -114,17 +113,17 @@ async def cmd_add_task(message: types.Message):
                 if resp.status == 201:  
                     created_task = await resp.json()
                     
-                    # Теперь получаем все задачи, чтобы определить порядковый номер новой задачи
+
                     async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
                         if all_tasks_resp.status == 200:
                             all_tasks = await all_tasks_resp.json()
                             
-                            # Сортируем задачи по ID для стабильности
+
                             all_tasks_sorted = sorted(all_tasks, key=lambda x: x['id'])
                             
-                            # Находим порядковый номер новой задачи
+
                             task_number = None
-                            for i, task in enumerate(all_tasks_sorted, 1):  # Начинаем с 1
+                            for i, task in enumerate(all_tasks_sorted, 1):  
                                 if task['id'] == created_task['id']:
                                     task_number = i
                                     break
@@ -145,7 +144,7 @@ async def cmd_add_task(message: types.Message):
                             
                             await message.answer(response, parse_mode="Markdown")
                         else:
-                            # Если не удалось получить все задачи, показываем только базовую информацию
+                            
                             response = (
                                 "✅ *Задача успешно создана!*\n\n"
                                 f"📝 *Название:* {created_task['name']}\n"
@@ -204,7 +203,7 @@ async def cmd_delete_task(message: types.Message):
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
-            # Получаем все задачи, чтобы найти реальный ID по порядковому номеру
+
             async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
                 if all_tasks_resp.status != 200:
                     await message.answer("❌ Ошибка загрузки задач")
@@ -219,7 +218,7 @@ async def cmd_delete_task(message: types.Message):
                 
                 real_task_id = all_tasks_sorted[task_number - 1]['id']
             
-            # Проверяем существование задачи
+
             async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}", headers=headers) as check_resp:
                 if check_resp.status == 404:
                     await message.answer(f"❌ Задача #{task_number} не найдена")
@@ -228,7 +227,7 @@ async def cmd_delete_task(message: types.Message):
                     await message.answer("❌ Ошибка при проверке задачи")
                     return
             
-            # Удаляем задачу
+
             async with session.delete(f"{BACKEND_URL}/tasks/{real_task_id}", headers=headers) as delete_resp:
                 if delete_resp.status == 204:
                     await message.answer(f"✅ Задача #{task_number} успешно удалена")
@@ -269,7 +268,7 @@ async def cmd_done_task(message: types.Message):
         async with aiohttp.ClientSession() as session:
             headers = {"Authorization": f"Bearer {token}"}
             
-            # Получаем все задачи, чтобы найти реальный ID по порядковому номеру
+
             async with session.get(f"{BACKEND_URL}/tasks", headers=headers) as all_tasks_resp:
                 if all_tasks_resp.status != 200:
                     await message.answer("❌ Ошибка загрузки задач")
@@ -284,7 +283,7 @@ async def cmd_done_task(message: types.Message):
                 
                 real_task_id = all_tasks_sorted[task_number - 1]['id']
             
-            # 1. Сначала получаем текущий статус задачи
+
             async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}", headers=headers) as task_resp:
                 if task_resp.status != 200:
                     await message.answer(f"❌ Задача #{task_number} не найдена")
@@ -292,27 +291,27 @@ async def cmd_done_task(message: types.Message):
                 current_task = await task_resp.json()
                 is_task_already_completed = current_task.get("is_completed", False)
             
-            # 2. Получаем все подзадачи задачи
+
             async with session.get(f"{BACKEND_URL}/tasks/{real_task_id}/subtasks", headers=headers) as subtasks_resp:
                 if subtasks_resp.status == 200:
                     subtasks = await subtasks_resp.json()
                     
-                    # Сортируем подзадачи по ID
+
                     subtasks_sorted = sorted(subtasks, key=lambda x: x['id'])
                     
-                    # 3. ВЫПОЛНЯЕМ ВСЕ подзадачи (даже уже выполненные)
+
                     total_subtasks = len(subtasks_sorted)
                     completed_now = 0
                     already_completed = 0
                     
                     for subtask in subtasks_sorted:
-                        # Проверяем текущий статус подзадачи
+
                         is_subtask_completed = subtask.get("is_completed", False)
                         
                         if is_subtask_completed:
                             already_completed += 1
                         else:
-                            # Выполняем только незавершенные подзадачи
+
                             async with session.post(
                                 f"{BACKEND_URL}/tasks/{real_task_id}/subtasks/{subtask['id']}/toggle", 
                                 headers=headers
@@ -332,12 +331,12 @@ async def cmd_done_task(message: types.Message):
                     subtask_info = "\n⚠️ Не удалось получить подзадачи"
                     total_subtasks = 0
             
-            # 4. Выполняем саму задачу
+
             async with session.post(f"{BACKEND_URL}/tasks/{real_task_id}/toggle", headers=headers) as resp:
                 if resp.status == 200:
                     task_data = await resp.json()
                     
-                    # Определяем новый статус
+
                     new_status = task_data.get("is_completed", False)
                     
                     if new_status:
@@ -345,13 +344,13 @@ async def cmd_done_task(message: types.Message):
                     else:
                         status_text = "⏳ в работе (отменена)"
                     
-                    # Формируем финальное сообщение
+
                     message_text = (
                         f"✅ Задача #{task_number} отмечена как {status_text}"
                         f"{subtask_info}"
                     )
                     
-                    # Добавляем информацию, если задача уже была выполнена
+
                     if is_task_already_completed:
                         message_text += "\n\n⚠️ Задача уже была выполнена ранее, статус изменен на 'в работе'."
                     
@@ -364,4 +363,4 @@ async def cmd_done_task(message: types.Message):
         await message.answer("❌ Ошибка подключения к серверу")
     except Exception as e:
         logger.error(f"Unexpected error in done_task: {e}")
-        await message.answer("❌ Произошла непредвиденная ошибка")
+        await message.answer("❌ Произошла непредвиденная ошибка") 
