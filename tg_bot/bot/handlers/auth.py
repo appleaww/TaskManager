@@ -4,6 +4,24 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from bot.core import dp, user_tokens, AUTH_URL, BACKEND_URL, logger
+import logging
+from datetime import datetime
+
+log_formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+
+file_handler = logging.FileHandler('bot.log', encoding='utf-8')
+file_handler.setLevel(logging.INFO)
+file_handler.setFormatter(log_formatter)
+
+
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+console_handler.setFormatter(log_formatter)
+
+
+logger.addHandler(file_handler)
+logger.addHandler(console_handler)
+logger.setLevel(logging.INFO)
 
 class LoginStates(StatesGroup):
     waiting_for_login = State()
@@ -17,6 +35,8 @@ class RegisterStates(StatesGroup):
 
 async def process_login_api(message: types.Message, login: str, password: str, state: FSMContext = None):
     user_id = message.from_user.id
+    
+    logger.info(f"Пользователь {user_id} начал процесс входа с логином: {login}")
     
     try:
         async with aiohttp.ClientSession() as session:
@@ -32,8 +52,10 @@ async def process_login_api(message: types.Message, login: str, password: str, s
                     data = await resp.json()
                     token = data["access_token"]
                     
-                    # сохранили токен
+                
                     user_tokens[user_id] = token
+                    
+                    logger.info(f"Успешный вход пользователя {user_id} с логином: {login}")
                     
                     await message.answer(
                         "✅ <b>Успешный вход!</b>\n\n"
@@ -47,12 +69,16 @@ async def process_login_api(message: types.Message, login: str, password: str, s
                     error_detail = error_data.get('detail', [{}])[0]
                     error_msg = error_detail.get('msg', 'Ошибка валидации')
                     
+                    logger.error(f"Ошибка валидации при входе пользователя {user_id}: {error_msg}")
+                    
                     await message.answer(f"❌ Ошибка валидации: {error_msg}")
                     
                 elif resp.status == 401:
+                    logger.warning(f"Неверный логин или пароль для пользователя {user_id}, логин: {login}")
                     await message.answer("❌ Неверный логин или пароль")
                     
                 elif resp.status == 404:
+                    logger.warning(f"Пользователь не найден: {login} (ID: {user_id})")
                     await message.answer("❌ Пользователь не найден")
                     
                 else:
@@ -77,8 +103,11 @@ async def cmd_login_start(message: types.Message, state: FSMContext):
     """Начало процесса входа"""
     user_id = message.from_user.id
     
-    #  уже авторизован
+    logger.info(f"Команда /login от пользователя {user_id}")
+    
+  
     if user_id in user_tokens:
+        logger.info(f"Пользователь {user_id} уже авторизован")
         await message.answer(
             "ℹ️ Вы уже вошли в систему.\n"
             "Используйте `/logout` чтобы выйти.",
@@ -88,10 +117,6 @@ async def cmd_login_start(message: types.Message, state: FSMContext):
     
     args = message.text.split()
     
-    if len(args) == 3:
-        _, login, password = args
-        await process_login_api(message, login, password)
-        return
     
     await message.answer(
         "🔐 <b>Вход в систему</b>\n\n"
@@ -103,8 +128,10 @@ async def cmd_login_start(message: types.Message, state: FSMContext):
 
 @dp.message(LoginStates.waiting_for_login)
 async def process_login_step(message: types.Message, state: FSMContext):
-    # Проверяем, не является ли сообщение командой /cancel
+    user_id = message.from_user.id
+    
     if message.text.strip() == "/cancel":
+        logger.info(f"Пользователь {user_id} отменил процесс входа на этапе логина")
         await state.clear()
         await message.answer("❌ Процесс входа отменен")
         return
@@ -112,6 +139,7 @@ async def process_login_step(message: types.Message, state: FSMContext):
     login = message.text.strip()
     
     if not login or len(login) < 3:
+        logger.warning(f"Пользователь {user_id} ввел слишком короткий логин: {login}")
         await message.answer(
             "❌ Логин должен содержать минимум 3 символа.\n"
             "Пожалуйста, введите логин еще раз:\n"
@@ -122,6 +150,8 @@ async def process_login_step(message: types.Message, state: FSMContext):
     
     await state.update_data(login=login)
     
+    logger.info(f"Пользователь {user_id} ввел логин: {login}")
+    
     await message.answer(
         f"✅ Логин: <b>{login}</b>\n\n"
         "Теперь введите <b>пароль</b>:\n"
@@ -130,34 +160,40 @@ async def process_login_step(message: types.Message, state: FSMContext):
     )
     await state.set_state(LoginStates.waiting_for_password)
 
-# Обработка пароля и отправка запроса
+
 @dp.message(LoginStates.waiting_for_password)
 async def process_password_step(message: types.Message, state: FSMContext):
-    # Проверяем, не является ли сообщение командой /cancel
+    user_id = message.from_user.id
+
     if message.text.strip() == "/cancel":
+        logger.info(f"Пользователь {user_id} отменил процесс входа на этапе пароля")
         await state.clear()
         await message.answer("❌ Процесс входа отменен")
         return
     
     password = message.text
     
-    # Получаем сохраненный логин
     data = await state.get_data()
     login = data.get('login')
     
     if not login:
+        logger.error(f"Логин не найден в состоянии для пользователя {user_id}")
         await message.answer("❌ Ошибка: логин не найден. Начните заново: `/login`", parse_mode="Markdown")
         await state.clear()
         return
     
-    # Отправляем запрос на API
+    logger.info(f"Пользователь {user_id} ввел пароль для логина: {login}")
+    
     await process_login_api(message, login, password, state)
 
-# Команда /cancel для отмены процесса логина
+
 @dp.message(Command("cancel"))
 async def cmd_cancel_any(message: types.Message, state: FSMContext):
     """Отмена любого активного процесса (логина или регистрации)"""
+    user_id = message.from_user.id
     current_state = await state.get_state()
+    
+    logger.info(f"Команда /cancel от пользователя {user_id}, текущее состояние: {current_state}")
     
     if current_state:
         if current_state.startswith("LoginStates"):
@@ -172,16 +208,18 @@ async def cmd_cancel_any(message: types.Message, state: FSMContext):
     else:
         await message.answer("ℹ️ Нет активных операций для отмены")
 
-# Функция для отправки регистрации на API
+
 async def process_register_api(message: types.Message, username: str, login: str, 
                                password: str, telegram_id: int, state: FSMContext = None):
     """Отправляет запрос регистрации на API"""
+    
+    logger.info(f"Начало регистрации пользователя {telegram_id} с логином: {login}, именем: {username}")
     
     await message.answer("⏳ Отправляю данные на сервер...")
     
     try:
         async with aiohttp.ClientSession() as session:
-            # POST запрос на регистрацию
+
             async with session.post(
                 f"{AUTH_URL}/register",
                 json={
@@ -194,12 +232,13 @@ async def process_register_api(message: types.Message, username: str, login: str
                 logger.info(f"Register API call: URL={AUTH_URL}/register, Status={resp.status}")
                 
                 if resp.status == 200:
-                    # норм регистрация
+
                     data = await resp.json()
                     token = data["access_token"]
                     
-                    # сохр. токен (пользователь автоматически входит)
                     user_tokens[telegram_id] = token
+                    
+                    logger.info(f"Успешная регистрация пользователя {telegram_id}: логин={login}, имя={username}")
                     
                     await message.answer(
                         "🎉 <b>Регистрация успешно завершена!</b>\n\n"
@@ -212,7 +251,7 @@ async def process_register_api(message: types.Message, username: str, login: str
                     )
                     
                 elif resp.status == 422:
-                    # ошибка валидации
+                   
                     error_data = await resp.json()
                     logger.error(f"Register validation error: {error_data}")
                     
@@ -220,6 +259,7 @@ async def process_register_api(message: types.Message, username: str, login: str
                     error_msg = error_detail.get('msg', 'Ошибка валидации')
                     
                     if 'login' in error_msg.lower():
+                        logger.warning(f"Попытка регистрации с существующим логином: {login} (пользователь {telegram_id})")
                         await message.answer(
                             "❌ <b>Пользователь с таким логином уже существует.</b>\n\n"
                             "Пожалуйста, начните регистрацию заново с другим логином:\n"
@@ -235,9 +275,10 @@ async def process_register_api(message: types.Message, username: str, login: str
                         )
                     
                 elif resp.status == 400:
-                    # уже существует чел
+                
+                    logger.warning(f"Пользователь с таким логином уже зарегистрирован: {telegram_id}, логин={login}")
                     await message.answer(
-                        "❌ <b>Пользователь с таким логином или Telegram ID уже зарегистрирован.</b>\n\n"
+                        "❌ <b>Пользователь с таким логином уже зарегистрирован.</b>\n\n"
                         "Если это вы, используйте команду для входа:\n"
                         "<code>/login логин пароль</code>\n\n"
                         "Или начните регистрацию заново с другими данными:\n"
@@ -278,7 +319,10 @@ async def cmd_register_start(message: types.Message, state: FSMContext):
     """Начало пошаговой регистрации"""
     user_id = message.from_user.id
     
+    logger.info(f"Команда /register от пользователя {user_id}")
+    
     if user_id in user_tokens:
+        logger.info(f"Пользователь {user_id} уже авторизован, пытается зарегистрироваться")
         await message.answer(
             "ℹ️ Вы уже вошли в систему.\n"
             "Используйте /logout чтобы выйти.",
@@ -300,16 +344,18 @@ async def cmd_register_start(message: types.Message, state: FSMContext):
 
 @dp.message(RegisterStates.waiting_for_username)
 async def process_register_username(message: types.Message, state: FSMContext):
-    # Проверяем, не является ли сообщение командой /cancel
+    user_id = message.from_user.id
+
     if message.text.strip() == "/cancel":
+        logger.info(f"Пользователь {user_id} отменил регистрацию на этапе имени пользователя")
         await state.clear()
         await message.answer("❌ Процесс регистрации отменен")
         return
     
     username = message.text.strip()
     
-    # Валидация
     if len(username) < 3:
+        logger.warning(f"Пользователь {user_id} ввел слишком короткое имя: {username}")
         await message.answer(
             "❌ Имя пользователя должно содержать минимум 3 символа.\n"
             "Пожалуйста, введите имя пользователя еще раз:\n"
@@ -319,6 +365,7 @@ async def process_register_username(message: types.Message, state: FSMContext):
         return
     
     if len(username) > 50:
+        logger.warning(f"Пользователь {user_id} ввел слишком длинное имя: {username}")
         await message.answer(
             "❌ Имя пользователя не должно превышать 50 символов.\n"
             "Пожалуйста, введите имя пользователя еще раз:\n"
@@ -329,6 +376,8 @@ async def process_register_username(message: types.Message, state: FSMContext):
     
     await state.update_data(username=username)
     
+    logger.info(f"Пользователь {user_id} ввел имя пользователя: {username}")
+    
     await message.answer(
         f"✅ Имя пользователя: <b>{username}</b>\n\n"
         "Теперь введите <b>логин</b> (будет использоваться для входа):\n"
@@ -337,19 +386,21 @@ async def process_register_username(message: types.Message, state: FSMContext):
     )
     await state.set_state(RegisterStates.waiting_for_login)
 
-# Обработка логина
+
 @dp.message(RegisterStates.waiting_for_login)
 async def process_register_login(message: types.Message, state: FSMContext):
-    # Проверяем, не является ли сообщение командой /cancel
+    user_id = message.from_user.id
+
     if message.text.strip() == "/cancel":
+        logger.info(f"Пользователь {user_id} отменил регистрацию на этапе логина")
         await state.clear()
         await message.answer("❌ Процесс регистрации отменен")
         return
     
     login = message.text.strip()
     
-    # Валидация
     if len(login) < 3:
+        logger.warning(f"Пользователь {user_id} ввел слишком короткий логин: {login}")
         await message.answer(
             "❌ Логин должен содержать минимум 3 символа.\n"
             "Пожалуйста, введите логин еще раз:\n"
@@ -359,6 +410,7 @@ async def process_register_login(message: types.Message, state: FSMContext):
         return
     
     if len(login) > 30:
+        logger.warning(f"Пользователь {user_id} ввел слишком длинный логин: {login}")
         await message.answer(
             "❌ Логин не должен превышать 30 символов.\n"
             "Пожалуйста, введите логин еще раз:\n"
@@ -368,6 +420,7 @@ async def process_register_login(message: types.Message, state: FSMContext):
         return
     
     if ' ' in login:
+        logger.warning(f"Пользователь {user_id} ввел логин с пробелами: {login}")
         await message.answer(
             "❌ Логин не должен содержать пробелов.\n"
             "Пожалуйста, введите логин еще раз:\n"
@@ -378,6 +431,8 @@ async def process_register_login(message: types.Message, state: FSMContext):
     
     await state.update_data(login=login)
     
+    logger.info(f"Пользователь {user_id} ввел логин: {login}")
+    
     await message.answer(
         f"✅ Логин: <b>{login}</b>\n\n"
         "Теперь введите <b>пароль</b> (минимум 6 символов):\n"
@@ -387,19 +442,21 @@ async def process_register_login(message: types.Message, state: FSMContext):
     )
     await state.set_state(RegisterStates.waiting_for_password)
 
-# Обработка пароля и отправка запроса на API
+
 @dp.message(RegisterStates.waiting_for_password)
 async def process_register_password(message: types.Message, state: FSMContext):
-    # Проверяем, не является ли сообщение командой /cancel
+    user_id = message.from_user.id
+
     if message.text.strip() == "/cancel":
+        logger.info(f"Пользователь {user_id} отменил регистрацию на этапе пароля")
         await state.clear()
         await message.answer("❌ Процесс регистрации отменен")
         return
     
     password = message.text
     
-    # Валидация пароля
     if len(password) < 6:
+        logger.warning(f"Пользователь {user_id} ввел слишком короткий пароль")
         await message.answer(
             "❌ Пароль должен содержать минимум 6 символов.\n"
             "Пожалуйста, введите пароль еще раз:\n"
@@ -408,19 +465,22 @@ async def process_register_password(message: types.Message, state: FSMContext):
         )
         return
     
-    # Получаем сохраненные данные
     data = await state.get_data()
     username = data.get('username')
     login = data.get('login')
     telegram_id = message.from_user.id
     
-    # Отправляем запрос на API
+    logger.info(f"Пользователь {user_id} ввел пароль для регистрации. Данные: имя={username}, логин={login}")
+    
     await process_register_api(message, username, login, password, telegram_id, state)
 
-# Команда /logout
+
 @dp.message(Command("logout"))
 async def cmd_logout(message: types.Message):
     user_id = message.from_user.id
+    logger.info(f"Команда /logout от пользователя {user_id}")
+    
     if user_id in user_tokens:
+        logger.info(f"Пользователь {user_id} вышел из системы")
         del user_tokens[user_id]
     await message.answer("✅ Вы вышли из системы")

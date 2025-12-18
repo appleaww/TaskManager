@@ -1,12 +1,16 @@
 from aiogram import types
 from aiogram.filters import Command
-from bot.core import dp
+from bot.core import dp, logger
 
 
-#from bot.keyboards import main_keyboard
 @dp.message(Command("help"))
 async def cmd_help(message: types.Message):
     """Помощь"""
+    user_id = message.from_user.id
+    username = message.from_user.username
+    
+    logger.info(f"Пользователь {user_id} ({username}) запросил помощь")
+    
     help_text = (
         "<b>🔎 Доступные команды</b>\n\n"
         "/register - регистрация\n"
@@ -25,12 +29,18 @@ async def cmd_help(message: types.Message):
         "<code>/add_task диплом | как написать диплом</code>\n"
         "<code>/done_sub 5 3</code>"        
     )
-    await message.answer(help_text, parse_mode="HTML") #,'''reply_markup=main_keyboard()'''
+    await message.answer(help_text, parse_mode="HTML")
 
 
 @dp.message()
 async def handle_unknown(message: types.Message):
     """Неизвестная команда"""
+    user_id = message.from_user.id
+    username = message.from_user.username
+    unknown_command = message.text
+    
+    logger.warning(f"Пользователь {user_id} ({username}) отправил неизвестную команду: {unknown_command}")
+    
     await message.answer(
         "❌ Неизвестная команда\n"
         "Используйте /help для списка команд"
