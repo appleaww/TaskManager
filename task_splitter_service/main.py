@@ -1,4 +1,3 @@
-
 import json
 import logging
 from datetime import datetime, timedelta
@@ -9,6 +8,18 @@ from pydantic import BaseModel, Field
 import aiohttp
 import asyncio
 from openai import AsyncOpenAI
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S',
+    handlers=[
+        logging.FileHandler('split_service.log'),
+        logging.StreamHandler()
+    ]
+)
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Split Service",
@@ -95,6 +106,7 @@ async def generateSch(task_name, task_description):
 Начни ответ сразу с JSON, без пояснений.
 """
     try:
+        logger.info(f"Запрос к AI для разбивки задачи: {task_name}")
         completion = await client.chat.completions.create(
             model="tngtech/deepseek-r1t2-chimera:free",
             messages=[
@@ -106,10 +118,11 @@ async def generateSch(task_name, task_description):
             max_tokens=1000,
             temperature=0.7
         )
-        print(completion.choices[0].message.content)
+        logger.info(completion.choices[0].message.content)
         return completion.choices[0].message.content
     
     except Exception as e:
+        logger.error(f"Ошибка при запросе к AI: {e}")
         raise
 
 
@@ -160,28 +173,31 @@ async def call_ai_for_splitting(task_name: str, task_description: str) -> Dict[s
 
 
 async def split_with_ai(task_data: TaskData) -> SplitResponse:    
-    print("hellO")
+    logger.info("hellO")
     result = await call_ai_for_splitting(
         task_name=task_data.name,
         task_description=task_data.description
     )
+    logger.info(f"Разбивка задачи успешно завершена, создано {len(result['subtasks'])} подзадач")
     return result
 
 
 @app.post("/split", response_model=SplitResponse)
 async def split_task(task_data: TaskData):
     try:
+        logger.info(f"Начало разбивки задачи ID: {task_data.task_id}, название: {task_data.name}")
         result = await split_with_ai(task_data)
+        logger.info(f"Разбивка задачи {task_data.task_id} успешно завершена")
         return result
     except Exception as e:
-        print(str(e))
+        logger.error(str(e))
         raise HTTPException(status_code=500, detail=f"Внутренняя ошибка сервера: {str(e)}")
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    
+    logger.info(f"Запуск Split Service на порту {settings.port}")
     uvicorn.run(
           "main:app",
         host="0.0.0.0",
@@ -189,12 +205,3 @@ if __name__ == "__main__":
         reload=False,
         log_level="info"
     )
-
-# import asyncio
-    
-# async def main():
-#     result = await call_ai_for_splitting("Написать приложение IOS", "Я хочу написать простое приложение IOS")
-#     print(result)
-
-
-# asyncio.run(main())

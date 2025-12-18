@@ -1,14 +1,19 @@
+import logging
 from sqlalchemy import create_engine, Column, Integer, String, BigInteger, DateTime, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 from sqlalchemy.orm import sessionmaker
 from config import settings
+
+logger = logging.getLogger(__name__)
+
 DATABASE_URL = settings.database_url
+
 try:
     engine = create_engine(DATABASE_URL, pool_pre_ping=True, echo=False)
-    print(f"Подключение к БД установлено")
+    logger.info("Подключение к БД установлено")
 except Exception as e:
-    print(f" Ошибка подключения к БД: {e}")
+    logger.error(f"Ошибка подключения к БД: {e}")
     engine = None
 
 Base = declarative_base()
@@ -31,10 +36,15 @@ class User(Base):
 
 def init_db():
     if engine:
+        logger.info("Инициализация базы данных: создание таблиц")
         Base.metadata.create_all(bind=engine)
+        logger.info("Инициализация базы данных завершена")
+    else:
+        logger.error("Невозможно инициализировать БД: нет подключения к БД")
 
 def get_db():
     if engine is None:
+        logger.error("Попытка получить сессию БД без подключения")
         raise Exception("Нет подключения к БД")
     db = SessionLocal()
     try:

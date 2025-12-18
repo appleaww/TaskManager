@@ -1,19 +1,37 @@
+import logging
+import sys
 from fastapi import FastAPI
 from schemas import *
 from config import settings
 from models import init_db
 from routers import router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S',
+    handlers=[
+        logging.FileHandler('auth_service.log'),
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="Auth Service", version="1.0.0")
 app.include_router(router)
 
 @app.on_event("startup")
 def startup():
     try:
+        logger.info("Запуск инициализации базы данных...")
         init_db()
-        print(f"Auth Service запущен")
+        logger.info(f"Auth Service успешно запущен на {settings.host}:{settings.port}")
     except Exception as e:
-        print(f"Ошибка инициализации: {e}")
+        logger.error(f"Ошибка инициализации: {e}")
+        raise
 
 if __name__ == "__main__":
+    logger.info(f"Запуск приложения через uvicorn на {settings.host}:{settings.port}")
     import uvicorn
     uvicorn.run(app, host=settings.host, port=settings.port, reload=False)
